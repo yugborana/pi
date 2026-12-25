@@ -8,7 +8,7 @@ import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ConfigFiles, type ConfigState, type ServerConfig } from "@earendil-works/pi-roam/v1/server";
 import { ATTACH_DECLARED, configCandidates } from "../../../config/config-file.ts";
 import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../../../config/pi-config.ts";
-import { type AdminPlaces, NO_ADMIN } from "../../../config/places.ts";
+import { type AdminPlaces, NO_ADMIN, UNCHECKED } from "../../../config/places.ts";
 
 /** A config reader with no file set anywhere (see the file's head). */
 export function standInConfig(): ServerConfig {
@@ -56,6 +56,9 @@ export function testAdmin(admin: { readonly folder: string } | undefined): Admin
 		kind: "system",
 		folder: admin.folder,
 		store: { kind: "none" },
-		rules: { kind: "posix", owners: [process.getuid!(), 0], groups: [process.getgid!(), 0] },
+		rules:
+			process.platform === "win32"
+				? UNCHECKED
+				: { kind: "posix", owners: [process.getuid!(), 0], groups: [process.getgid!(), 0] },
 	};
 }

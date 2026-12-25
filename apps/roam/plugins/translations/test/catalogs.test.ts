@@ -66,7 +66,7 @@ it("lists every catalog of the built-in plugins among the sources", () => {
 			.filter((source) => source.file.startsWith("plugins/"))
 			.map((source) => source.file.slice("plugins/".length))
 			.sort(),
-		files.sort(),
+		files.map((file) => file.replaceAll("\\", "/")).sort(),
 		"include new catalog declarations in sources.ts",
 	);
 });

@@ -35,6 +35,9 @@ export const BROWSER_SKIP: string | false =
 /** How many times slower each page's CPU runs (`npm test -- <file> --slow-pages 6`): 1, as it is, unless asked. */
 const SLOWDOWN = Number(process.env.PI_ROAM_PAGE_SLOWDOWN ?? 1);
 
+/** The OS `USERPROFILE` at load time: Chrome refuses remote debugging on Windows if a test redirects it. */
+const PROCESS_USERPROFILE = process.env.USERPROFILE;
+
 /** Where screenshots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
 export const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots/";
 
@@ -827,7 +830,12 @@ class Chromium {
 				`--user-data-dir=${profile}`,
 				"about:blank",
 			],
-			{ stdio: "ignore" },
+			{
+				stdio: "ignore",
+				...(process.platform === "win32" && PROCESS_USERPROFILE !== undefined
+					? { env: { ...process.env, USERPROFILE: PROCESS_USERPROFILE } }
+					: {}),
+			},
 		);
 		const kill = () => child.kill("SIGTERM");
 		process.once("exit", kill);

@@ -57,6 +57,7 @@ const PROGRAM = fileURLToPath(new URL("./stdio-server.ts", import.meta.url));
 
 let folder: string;
 let home: string | undefined;
+let userProfile: string | undefined;
 let pids: string;
 let location: Location;
 let shared: TestServer;
@@ -83,8 +84,10 @@ after(() => shared && closePi(shared));
 beforeEach(async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-session-")));
 	home = process.env.HOME;
-	// This device resolves `~` with the home of the process (Node's `homedir()`, a daemon started from it).
+	userProfile = process.env.USERPROFILE;
+	// This device resolves `~` with the home of the process (Node's `homedir()` reads `USERPROFILE` on Windows).
 	process.env.HOME = join(folder, "home");
+	process.env.USERPROFILE = join(folder, "home");
 	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
 	pids = join(folder, "pids");
 	await mkdir(pids);
@@ -115,6 +118,8 @@ afterEach(async () => {
 		} finally {
 			if (home === undefined) delete process.env.HOME;
 			else process.env.HOME = home;
+			if (userProfile === undefined) delete process.env.USERPROFILE;
+			else process.env.USERPROFILE = userProfile;
 			await rm(folder, { recursive: true, force: true });
 		}
 	}

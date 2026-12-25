@@ -42,8 +42,10 @@ describe("an mcp.json server under a lock, across a reload of the mcp worker fac
 		async () => {
 			const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-reload-")));
 			const home = process.env.HOME;
+			const userProfile = process.env.USERPROFILE;
 			// This device resolves `~` with the home of the process.
 			process.env.HOME = join(folder, "home");
+			process.env.USERPROFILE = join(folder, "home");
 			const pids = join(folder, "pids");
 			await mkdir(join(folder, "home/.config/pi"), { recursive: true });
 			await mkdir(pids);
@@ -113,6 +115,8 @@ describe("an mcp.json server under a lock, across a reload of the mcp worker fac
 					await e.close();
 					if (home === undefined) delete process.env.HOME;
 					else process.env.HOME = home;
+					if (userProfile === undefined) delete process.env.USERPROFILE;
+					else process.env.USERPROFILE = userProfile;
 					await rm(folder, { recursive: true, force: true });
 				}
 			}

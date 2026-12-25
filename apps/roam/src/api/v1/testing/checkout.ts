@@ -32,6 +32,8 @@ export function fixedBuiltIns(options: TestServerOptions): string | undefined {
 /** Guard a checkout's built-ins for this process. A link can change outside the tree: keep live watches then. */
 export function guardBuiltIns(root: string): boolean {
 	if (
+		// Windows ReadDirectoryChangesW emits spurious change events for untouched files; keep live watches there.
+		process.platform === "win32" ||
 		lstatSync(root).isSymbolicLink() ||
 		readdirSync(root, { recursive: true, withFileTypes: true }).some((entry) => entry.isSymbolicLink())
 	)

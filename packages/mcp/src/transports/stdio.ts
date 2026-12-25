@@ -148,6 +148,10 @@ export class StdioTransport extends TransportEvents implements McpTransport {
 		await new Promise<void>((resolve, reject) => {
 			const onSpawn = () => {
 				child.off("error", onError);
+				// Attach before resolving so a fast cross-spawn ENOENT on Windows cannot slip into the await gap.
+				child.on("error", (error) => {
+					if (!this.closed) this.emitError(error);
+				});
 				resolve();
 			};
 			const onError = (error: Error) => {
@@ -156,9 +160,6 @@ export class StdioTransport extends TransportEvents implements McpTransport {
 			};
 			child.once("spawn", onSpawn);
 			child.once("error", onError);
-		});
-		child.on("error", (error) => {
-			if (!this.closed) this.emitError(error);
 		});
 	}
 

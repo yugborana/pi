@@ -600,7 +600,7 @@ async function startTestServer(
 			)
 				shareNames = false;
 			if (ours.has(await realpath(dir))) await linkShipped(dir, shippedLinks);
-			else await symlink(dir, join(tested, basename(dir)), "dir");
+			else await symlink(dir, join(tested, basename(dir)), process.platform === "win32" ? "junction" : "dir");
 		}
 		// Whether a copy of the chrome is among them, judged by the copy's own manifest (a folder reached by any name).
 		let chromeShipped = false;
@@ -763,7 +763,7 @@ async function startTestServer(
 async function linkShipped(dir: string, root: string): Promise<void> {
 	const link = join(root, basename(dir));
 	await rm(link, { force: true });
-	await symlink(dir, link, "dir");
+	await symlink(dir, link, process.platform === "win32" ? "junction" : "dir");
 }
 
 /**

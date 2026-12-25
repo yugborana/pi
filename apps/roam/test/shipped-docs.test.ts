@@ -36,11 +36,18 @@ function relativeLinks(text: string): string[] {
 
 /** The files `npm pack` would ship, relative to `apps/roam`. */
 async function packed(): Promise<ReadonlySet<string>> {
-	const { stdout } = await run("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-		cwd: APP,
-		timeout: 120_000,
-		maxBuffer: 64 * 1024 * 1024,
-	});
+	const { stdout } =
+		process.platform === "win32"
+			? await run("cmd.exe", ["/d", "/s", "/c", "npm.cmd pack --dry-run --json --ignore-scripts"], {
+					cwd: APP,
+					timeout: 120_000,
+					maxBuffer: 64 * 1024 * 1024,
+				})
+			: await run("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+					cwd: APP,
+					timeout: 120_000,
+					maxBuffer: 64 * 1024 * 1024,
+				});
 	const [pack] = JSON.parse(stdout) as [{ files: { path: string }[] }];
 	return new Set(pack.files.map(({ path }) => path));
 }
@@ -91,7 +98,7 @@ describe("the shipped docs", () => {
 		for (const { file } of SHIPPED_DOCS) {
 			const text = await readFile(join(APP, file), "utf8");
 			for (const link of relativeLinks(text)) {
-				const target = normalize(join("docs", link)).replace(/\/$/, "");
+				const target = normalize(join("docs", link)).replaceAll("\\", "/").replace(/\/$/, "");
 				const found = files.has(target) || [...files].some((packedFile) => packedFile.startsWith(`${target}/`));
 				assert.ok(found, `${file} links ${link}, which is not packed: link its repository address instead`);
 			}

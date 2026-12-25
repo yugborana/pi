@@ -261,12 +261,18 @@ function isConnectionLost(error: unknown): boolean {
 	);
 }
 
+/** Whether a transport error reports a missing or unexecutable command (Windows cross-spawn reports it on exit). */
+function isNotFoundError(error: Error): boolean {
+	return "code" in error && (error.code === "ENOENT" || error.code === "EACCES");
+}
+
 /** Thrown for an `initialize` answered with the stateless revision, which has no handshake. */
 class StatelessInitializeError extends Error {}
 
 export class McpClient {
 	readonly options: Readonly<McpClientOptions>;
 	private state: ClientState = "idle";
+	private connectError: Error | undefined;
 	private transport: McpTransport | undefined;
 	private nextRequestId = 1;
 	private serverInfoValue: Implementation | undefined;
@@ -339,11 +345,15 @@ export class McpClient {
 	async connect(transport: McpTransport): Promise<InitializeResult> {
 		if (this.state !== "idle") throw new Error(`Cannot connect MCP client in ${this.state} state`);
 		this.state = "connecting";
+		this.connectError = undefined;
 		this.transport = transport;
 		this.disposers = [
 			transport.onMessage((message) => this.handleMessage(message)),
-			// Transport errors are reported only. Pending requests fail when the transport closes.
-			transport.onError((error) => this.emitError(error)),
+			// Transport errors are reported only, except ENOENT/EACCES during connect (cross-spawn on Windows).
+			transport.onError((error) => {
+				if (this.state === "connecting" && isNotFoundError(error)) this.connectError = error;
+				this.emitError(error);
+			}),
 			transport.onClose(() => this.handleTransportClose()),
 		];
 
@@ -353,6 +363,7 @@ export class McpClient {
 				this.options.protocol === STATELESS_PROTOCOL_VERSION
 					? await this.discover(transport, this.connectTimeoutMs())
 					: await this.initializeOrDiscover(transport);
+			this.connectError = undefined;
 			this.state = "connected";
 			return result;
 		} catch (error) {
@@ -952,7 +963,9 @@ export class McpClient {
 	}
 
 	private handleTransportClose(): void {
-		this.markClosed(new McpConnectionClosedError());
+		const error = this.connectError ?? new McpConnectionClosedError();
+		this.connectError = undefined;
+		this.markClosed(error);
 	}
 
 	/** Idempotent: rejects in-flight requests, aborts server requests we are serving, and flips the state. */

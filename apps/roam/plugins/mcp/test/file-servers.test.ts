@@ -65,6 +65,7 @@ const SUB = "7" as ConversationKey;
 /** The case's folder, with the home and the working folders in it. */
 let folder: string;
 let home: string | undefined;
+let userProfile: string | undefined;
 /** Where each start of the fake server leaves a file named by its process id. */
 let pids: string;
 let work: Location;
@@ -81,8 +82,10 @@ let files: FileServers;
 beforeEach(async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-files-")));
 	home = process.env.HOME;
-	// The environment resolves `~` with Node's `homedir()`, which reads `HOME`.
+	userProfile = process.env.USERPROFILE;
+	// Node's `homedir()` reads `USERPROFILE` on Windows and `HOME` on POSIX.
 	process.env.HOME = join(folder, "home");
+	process.env.USERPROFILE = join(folder, "home");
 	pids = join(folder, "pids");
 	await mkdir(pids);
 	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
@@ -114,6 +117,8 @@ afterEach(async () => {
 	await programs.close(context);
 	if (home === undefined) delete process.env.HOME;
 	else process.env.HOME = home;
+	if (userProfile === undefined) delete process.env.USERPROFILE;
+	else process.env.USERPROFILE = userProfile;
 	await rm(folder, { recursive: true, force: true });
 });
 

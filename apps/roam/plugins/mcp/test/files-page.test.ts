@@ -69,8 +69,9 @@ type FilesWorld = {
 	close(): Promise<void>;
 };
 
-/** `HOME` before the world, put back at its close. */
+/** `HOME` and `USERPROFILE` before the world, put back at its close. */
 let homeBefore: string | undefined;
+let userProfileBefore: string | undefined;
 
 /**
  * The world at `viewport` with the machine's file giving `servers`, signed in as the owner; the session's worker started
@@ -82,10 +83,12 @@ async function filesWorld(
 	{ started = true }: { readonly started?: boolean } = {},
 ): Promise<FilesWorld> {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-files-page-")));
-	const home = await mkdtemp("/tmp/pi-roam-home-");
+	const home = await mkdtemp(join(tmpdir(), "pi-roam-home-"));
 	homeBefore = process.env.HOME;
+	userProfileBefore = process.env.USERPROFILE;
 	// This device resolves `~` with the home of the process (the worker inherits it).
 	process.env.HOME = home;
+	process.env.USERPROFILE = home;
 	await mkdir(join(home, ".config/pi"), { recursive: true });
 	await writeFile(join(home, ".config/pi/mcp.json"), JSON.stringify({ mcpServers: servers }));
 	const work = join(folder, "work");
@@ -145,6 +148,8 @@ async function filesWorld(
 			} finally {
 				if (homeBefore === undefined) delete process.env.HOME;
 				else process.env.HOME = homeBefore;
+				if (userProfileBefore === undefined) delete process.env.USERPROFILE;
+				else process.env.USERPROFILE = userProfileBefore;
 				await rm(folder, { recursive: true, force: true });
 				await rm(home, { recursive: true, force: true });
 			}
