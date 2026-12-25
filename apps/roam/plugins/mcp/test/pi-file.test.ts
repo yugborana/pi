@@ -35,13 +35,16 @@ import {
 	Things,
 	thingIdFor,
 } from "@earendil-works/pi-roam/v1/server";
+import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { McpConnection } from "../connection.ts";
 import { type McpServerId, McpServerKind } from "../contract.ts";
+import { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
 import { httpMcp } from "./http-server.ts";
+import { browse, oauthMcp } from "./oauth-server.ts";
 
 let server: TestServer;
 let admin: string;
@@ -248,7 +251,14 @@ describe("this Pi's mcp.json", () => {
 		const typo = await checked();
 		assert.equal(typo.problems[0]?.applied, "last-good");
 		await unlink(file);
-		await symlink(join(server.home, "dangling"), file);
+		if (process.platform === "win32") {
+			const dangling = join(server.home, "dangling");
+			await mkdir(dangling);
+			await symlink(dangling, file, "junction");
+			await rm(dangling, { recursive: true });
+		} else {
+			await symlink(join(server.home, "dangling"), file);
+		}
 		assert.equal(recordOf(await checked(), "web")?.status, "held", "held while the file can't be read");
 		await unlink(file);
 		assert.deepEqual((await stored(idOf("web")))?.transport, { kind: "http", ...web }, "kept as it was");
@@ -334,7 +344,7 @@ describe("this Pi's mcp.json", () => {
 		const link = join(server.home, "alias");
 		await mkdir(one);
 		await mkdir(two);
-		await symlink(one, link);
+		await symlink(one, link, process.platform === "win32" ? "junction" : "dir");
 		let placements = 0;
 		const real = NodeExecutionEnv.prototype.canonicalPath;
 		// The link moves right after its first placement: a second placement would find `two`.
@@ -345,7 +355,7 @@ describe("this Pi's mcp.json", () => {
 				const placed = await real.call(this, ...args);
 				if (args[0] === link && ++placements === 1) {
 					await unlink(link);
-					await symlink(two, link);
+					await symlink(two, link, process.platform === "win32" ? "junction" : "dir");
 				}
 				return placed;
 			},
@@ -398,11 +408,11 @@ describe("this Pi's mcp.json", () => {
 	it("refuses a stdio entry with a relative folder, and quotes no value of a refused entry", async () => {
 		await write({
 			relative: { command: "/usr/bin/true", cwd: "work/m4rk1" },
-			headers: { url: "https://h.example/mcp?key=m4rk2", headers: { Authorization: "Bearer m4rk3" } },
+			env: { command: "/usr/bin/true", env: { TOKEN: "m4rk2" } },
 			flag: { url: "https://f.example/mcp", enabled: "m4rk4" },
 		});
 		const report = await checked();
-		for (const name of ["relative", "headers", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
+		for (const name of ["relative", "env", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
 		assert.equal(await keptOf(idOf("relative")), null);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
 		assert.doesNotMatch(
@@ -419,17 +429,20 @@ describe("this Pi's mcp.json", () => {
 			web: { url: "https://mcp.example/mcp?key=m4rk-query" },
 			tool: { command: process.execPath, args: ["--m4rk-arg"], cwd: folder },
 			headers: { url: "https://h.example/mcp", headers: { Authorization: "Bearer m4rk-header" } },
+			oauth: {
+				url: "https://o.example/mcp",
+				oauth: { clientId: "m4rk-cid", clientSecret: "m4rk-secret", callbackUrl: "http://localhost:3118/callback" },
+			},
 			env: { command: "a", env: { TOKEN: "m4rk-env" } },
 			flag: { url: "https://f.example/mcp", enabled: "m4rk-enabled" },
 		});
 		const report = await checked();
-		assert.equal(recordOf(report, "web")?.status, "applied");
-		assert.equal(recordOf(report, "tool")?.status, "applied");
-		for (const name of ["headers", "env", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
+		for (const name of ["web", "tool", "headers", "oauth"]) assert.equal(recordOf(report, name)?.status, "applied");
+		for (const name of ["env", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
 		const pi = report.layers.find(({ layer }) => layer === "pi");
 		assert.deepEqual(
 			pi?.leaves.map(({ at, present }) => [at, present]),
-			["web", "tool", "headers", "env", "flag"].map((name) => [`/mcpServers/${name}`, true]),
+			["web", "tool", "headers", "oauth", "env", "flag"].map((name) => [`/mcpServers/${name}`, true]),
 			"each name present, nothing below it",
 		);
 		const { config } = (await server.host.registry(ServerRuntime, context)).value;
@@ -439,6 +452,181 @@ describe("this Pi's mcp.json", () => {
 		const json = JSON.stringify({ v: 1, files: check.files, checked: check.checked, pending: [] });
 		for (const shown of [text, json]) assert.doesNotMatch(shown, /m4rk/);
 		assert.match(text, /mcp\.json/);
+	});
+
+	it("sends plain and !command headers per request, skips OAuth when Authorization is set, and restarts on header changes", async () => {
+		const fake = await httpMcp();
+		fake.requireBearer("tok-1");
+		const tokenFile = join(server.home, "token.txt");
+		await writeFile(tokenFile, "Bearer tok-1");
+		const command = process.platform === "win32" ? `!type ${tokenFile}` : `!cat '${tokenFile}'`;
+		try {
+			await write({
+				gw: {
+					url: fake.url,
+					headers: {
+						Authorization: command,
+						"X-Tools": "search",
+					},
+				},
+			});
+			assert.equal(recordOf(await checked(), "gw")?.status, "applied");
+			const thing = idOf("gw") as McpServerId;
+			const connection = await server.host.get(McpConnection, { server: thing }, context);
+			try {
+				await until(connection.status, (status) => status.kind === "connected", within("connected", context));
+				assert.equal(fake.receivedHeaders()[0]?.["x-tools"], "search");
+				assert.ok(fake.authorizations().includes("Bearer tok-1"));
+
+				// Changing the command output takes effect on the next request (per-request resolution),
+				// and changing the plain header restarts the connection (skipping OAuth even if a token existed).
+				fake.requireBearer("tok-2");
+				await writeFile(tokenFile, "Bearer tok-2");
+				await write({
+					gw: {
+						url: fake.url,
+						headers: {
+							Authorization: command,
+							"X-Tools": "read",
+						},
+					},
+				});
+				assert.equal(recordOf(await checked(), "gw")?.status, "applied");
+				await until(
+					connection.status,
+					(status) => status.kind === "connected" && fake.authorizations().includes("Bearer tok-2"),
+					within("connected with updated header", context),
+				);
+				assert.ok(fake.receivedHeaders().some((h) => h["x-tools"] === "read"));
+			} finally {
+				connection.release();
+			}
+		} finally {
+			await fake.close();
+		}
+	});
+
+	it("reports a failing !command header without quoting the command or its output", async () => {
+		const fake = await httpMcp();
+		const cmd = process.platform === "win32" ? "!echo m4rk-err 1>&2 & exit /b 1" : "!echo m4rk-err >&2; exit 1";
+		try {
+			await write({
+				bad: {
+					url: fake.url,
+					headers: { Authorization: cmd },
+				},
+			});
+			assert.equal(recordOf(await checked(), "bad")?.status, "applied");
+			const connection = await server.host.get(McpConnection, { server: idOf("bad") as McpServerId }, context);
+			try {
+				const failed = await until(
+					connection.status,
+					(status) => status.kind === "failed",
+					within("failed header command", context),
+				);
+				assert.equal(failed.kind, "failed");
+				if (failed.kind === "failed") {
+					assert.equal(failed.problem.message.key, "headerFailed");
+					assert.doesNotMatch(JSON.stringify(failed.problem), /m4rk-err/);
+				}
+			} finally {
+				connection.release();
+			}
+		} finally {
+			await fake.close();
+		}
+	});
+
+	it("signs in with a pre-registered OAuth client and fixed loopback callback even over an https origin, and drops the token when clientId changes", async () => {
+		const callbackUrl = "http://localhost:43118/callback";
+		const oauth = await oauthMcp({
+			disableRegistration: true,
+			preRegistered: [
+				{ clientId: "slack-1", clientSecret: "secret-1", redirectUris: [callbackUrl] },
+				{ clientId: "slack-2", clientSecret: "secret-2", redirectUris: [callbackUrl] },
+			],
+		});
+		try {
+			await write({
+				slack: {
+					url: oauth.url,
+					oauth: { clientId: "slack-1", clientSecret: "secret-1", callbackUrl },
+				},
+			});
+			assert.equal(recordOf(await checked(), "slack")?.status, "applied");
+			const thing = idOf("slack") as McpServerId;
+			const things = await server.host.get(Things, {}, context);
+			const owner = await things.owner({}, context);
+			const sign = await server.host.get(CredentialSignIns, { person: owner }, context);
+			const connection = await server.host.get(McpConnection, { server: thing }, context);
+			try {
+				await until(connection.status, (status) => status.kind === "signIn", within("asks sign-in", context));
+				await sign.start(
+					{
+						flow: MCP_FLOW,
+						method: "oauth",
+						thing,
+						browserOrigin: "https://roam.example",
+					},
+					context,
+				);
+				const asking = await until(
+					sign.attempt,
+					(attempt) => attempt?.status === "ended" || (attempt?.status === "working" && attempt.prompt !== null),
+					within("authorization url", context),
+				);
+				assert.equal(asking?.status, "working");
+				const opened = asking.status === "working" ? asking.notices.find((n) => n.type === "auth_url") : undefined;
+				assert.ok(opened?.type === "auth_url");
+				const authUrl = new URL(opened.url);
+				assert.equal(authUrl.searchParams.get("client_id"), "slack-1");
+				assert.equal(authUrl.searchParams.get("redirect_uri"), callbackUrl);
+				await fetch(await browse(opened.url));
+				const done = await until(
+					sign.attempt,
+					(attempt) => attempt?.status === "done" || attempt?.status === "ended",
+					within("sign-in done", context),
+				);
+				assert.equal(done?.status, "done");
+				const principal: PiRoamPrincipal = { kind: "person", person: owner, name: "Owner" };
+				await server.host.root(
+					async (ctx) => {
+						const ref = await ctx.get(McpServerKind.contract, { workspace: pi, thing });
+						await withTicks(ref, "edit")!.signIn({ attempt: done!.attempt }, ctx);
+					},
+					context,
+					{ principal },
+				);
+				await until(connection.status, (status) => status.kind === "connected", within("connected", context));
+				assert.equal(oauth.registrationRequests(), 0, "no dynamic registration attempted");
+				assert.equal(oauth.exchanges(), 1);
+				assert.notEqual((await stored(thing))?.token, "");
+
+				// Refresh uses the pre-registered clientId and clientSecret.
+				oauth.expire();
+				await connection.reconnect(context);
+				await eventually(
+					() => oauth.refreshes(),
+					(count) => count === 1,
+				);
+				await until(connection.status, (status) => status.kind === "connected", within("reconnected", context));
+
+				// Changing clientId on the same URL drops the stored sign-in token.
+				await write({
+					slack: {
+						url: oauth.url,
+						oauth: { clientId: "slack-2", clientSecret: "secret-2", callbackUrl },
+					},
+				});
+				assert.equal(recordOf(await checked(), "slack")?.status, "applied");
+				assert.equal((await stored(thing))?.token, "", "changed clientId drops token");
+			} finally {
+				connection.release();
+				sign.release();
+			}
+		} finally {
+			await oauth.close();
+		}
 	});
 
 	it("refuses a change of a kept server's address over the wire (`keptField`)", async () => {

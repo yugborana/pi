@@ -52,6 +52,14 @@ export const catalog = {
 		closed: "伺服器結束了連線。",
 		timedOut: "伺服器未及時回應。",
 		connectFailed: "Pi 無法連線到伺服器。",
+		headerFailed: (header: string) => `mcp.json 中標頭「${header}」的指令未傳回任何值。`,
+		headerMissing: (header: string, names: string) =>
+			`mcp.json 中標頭「${header}」所需的登入 shell 變數未設定（${names}）。`,
+		headerStopped: (header: string, names: string) =>
+			`mcp.json 中標頭「${header}」目前無法讀取其登入 shell 變數（${names}）。`,
+		oauthFailed: "mcp.json 中 oauth.clientSecret 的指令未傳回任何值。",
+		oauthMissing: (names: string) => `mcp.json 中 oauth.clientSecret 所需的登入 shell 變數未設定（${names}）。`,
+		oauthStopped: (names: string) => `mcp.json 中 oauth.clientSecret 目前無法讀取其登入 shell 變數（${names}）。`,
 		signInNeeded: "伺服器要求您登入。",
 		signInAgainNeeded: "伺服器要求您重新登入。",
 		signInBrowser: "在瀏覽器中登入",
@@ -66,6 +74,7 @@ export const catalog = {
 		signInRequestFailed: "您的回覆未能送出。請再試一次。",
 		movingToSource: "登入的網址已變更，正在移至新網址。",
 		addressChanged: "您登入期間，伺服器的網址已變更。請重新登入。",
+		oauthChanged: "您登入期間，伺服器的 OAuth 設定已變更。請重新登入。",
 		stdioNeedsDevice: "只有可以使用這部裝置的使用者，才能在其上執行程式。",
 		notConnected: "伺服器尚未連線。",
 		sourceFixed: "此伺服器的網址，以及 Pi 登入此伺服器的方式，來自 Pi 的其他部分，無法在此變更。",

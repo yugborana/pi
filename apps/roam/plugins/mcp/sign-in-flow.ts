@@ -46,9 +46,13 @@ import { type McpServerId, McpServerKind } from "./contract.ts";
 import { type FileCredential, type FileTarget, type McpCredential, PI_CLIENT, targetKey } from "./credential.ts";
 import { type KeptChallenge, McpFileCredentials } from "./file-credentials.ts";
 import type { McpFilesId } from "./files-kind.ts";
+import { McpVariables } from "./mcp-variables.ts";
 import { messages } from "./messages.ts";
 import { MCP_FILES_FLOW, MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
+import { hasAuthHeader, requiresLoopbackOAuth } from "./pi-file-config.ts";
+import { McpPiFileSettings } from "./pi-file-settings.ts";
 import { McpStore } from "./store.ts";
+import { type ResolvedMcpOAuthSettings, resolveOAuthSettings, valueProblemMessage } from "./value-resolution.ts";
 
 /** The ways both flows sign in: Pi's own return or a loopback one, the paste always beside it. */
 const METHODS = [
@@ -71,6 +75,16 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			// Signed in only where device policy lets the server run, and only while it does: the address its thing's
 			// fact committed, held from here through completion (its change, or a block, ends the sign-in).
 			const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+			const fileSettings = await ctx.get(McpPiFileSettings, { server });
+			const variables = await ctx.get(McpVariables, {});
+			const initialSettings = fileSettings.settings.value;
+			if (initialSettings.kind === "pending") {
+				throw new Refusal("The server's configuration isn't ready yet. Try again in a moment.");
+			}
+			if (initialSettings.kind === "ready" && hasAuthHeader(initialSettings.settings.headers)) {
+				throw new Refusal("This server signs in with an Authorization header from mcp.json.");
+			}
+			const expectedOAuthDigest = initialSettings.kind === "ready" ? initialSettings.oauthDigest : undefined;
 			const refusal = () => runBlock(blocks.judged.value, { kind: "url", url });
 			const refuse = () => {
 				const block = refusal();
@@ -79,16 +93,35 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			refuse();
 			const gate = new AbortController();
 			const watch = await blocks.judged.watch(ctx);
-			// The judgement told from here on, a failed or ended watch as a block (fail closed); one that came while the
-			// watch was taken is checked right after.
+			const settingsWatch = await fileSettings.settings.watch(ctx);
+			// The judgement and mcp.json OAuth binding told from here on, a failed or ended watch as a block (fail closed);
+			// one that came while the watch was taken is checked right after.
 			watch.start(async (call) => {
 				if (call.kind !== "value" || refusal() !== undefined) gate.abort();
 			});
+			settingsWatch.start(async (call) => {
+				if (call.kind !== "value") {
+					gate.abort();
+					return;
+				}
+				const next = call.value;
+				const nextDigest = next.kind === "ready" ? next.oauthDigest : next.kind === "none" ? undefined : null;
+				if (nextDigest !== expectedOAuthDigest || (next.kind === "ready" && hasAuthHeader(next.settings.headers))) {
+					gate.abort();
+				}
+			});
 			void watch.closed.then(() => gate.abort());
+			void settingsWatch.closed.then(() => gate.abort());
 			try {
 				refuse();
+				const fileOAuth = initialSettings.kind === "ready" ? initialSettings.settings.oauth : undefined;
+				const resolveSignal = AbortSignal.any([interaction.signal, gate.signal, AbortSignal.timeout(15_000)]);
+				const resolvedOAuth = await resolveOAuthSettings(fileOAuth, variables, resolveSignal, ctx);
+				if (resolvedOAuth.kind === "problem") {
+					throw new Refusal(messages.in(undefined).render(valueProblemMessage(resolvedOAuth.problem)));
+				}
 				const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
-				const https = httpsReturn(method, browserOrigin, returns);
+				const https = requiresLoopbackOAuth(fileOAuth) ? undefined : httpsReturn(method, browserOrigin, returns);
 				// Checked again right before OAuth: the challenge's wait may have let a block in.
 				if (gate.signal.aborted) throw new Refusal(STOPPED);
 				refuse();
@@ -97,15 +130,21 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 					notify: (notice) => interaction.notify(notice),
 					prompt: (question) => interaction.prompt(question),
 				};
-				const state = await signIn(url, challengeOf(challenge), gated, https, fetch).catch((error: unknown) => {
-					if (gate.signal.aborted) throw new Refusal(STOPPED);
-					throw failureOf(error, https !== undefined);
-				});
-				const credential: McpCredential = { url, state };
+				const state = await signIn(url, challengeOf(challenge), gated, https, fetch, resolvedOAuth.settings).catch(
+					(error: unknown) => {
+						if (gate.signal.aborted) throw new Refusal(STOPPED);
+						throw failureOf(error, https !== undefined);
+					},
+				);
+				const credential: McpCredential = {
+					url,
+					state,
+					...(expectedOAuthDigest === undefined ? {} : { oauthDigest: expectedOAuthDigest }),
+				};
 				// pi-mcp's state is JSON (its stores write it as files).
 				return credential as unknown as JsonValue;
 			} finally {
-				await watch.stop();
+				await Promise.all([watch.stop(), settingsWatch.stop()]);
 			}
 		},
 	};
@@ -219,9 +258,10 @@ async function signIn(
 	interaction: CredentialInteraction,
 	https: { readonly returns: () => OAuthReturnHandler | undefined; readonly redirectUrl: string } | undefined,
 	fetch: MachineFetch,
+	settings: ResolvedMcpOAuthSettings = {},
 ) {
 	const store = memoryStore();
-	const client = { serverUrl: url, store, settings: {}, ...PI_CLIENT };
+	const client = { serverUrl: url, store, settings, ...PI_CLIENT };
 	const target =
 		https ??
 		(await listenForLoopbackSignIn({
@@ -313,6 +353,9 @@ class Refusal extends Error {}
 function failureOf(error: unknown, https: boolean): Error {
 	if (error instanceof McpSignInCancelledError || error instanceof Refusal) return error;
 	if (error instanceof OAuthError) return new Error(`Signing in to the server failed (${error.code}).`);
+	if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
+		return new Error("The configured OAuth callback port is already in use.");
+	}
 	return new Error(
 		https
 			? "Pi couldn't finish signing in to the server. You can try again using a local return address instead."

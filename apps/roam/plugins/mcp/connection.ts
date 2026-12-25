@@ -70,16 +70,28 @@ import {
 	type ThingRuns,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { isReference } from "./config-value.ts";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpServerKind, McpStatus, McpTool, McpToolCall } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { FIRST_PAUSE_MS, followTools, type ListedTool, type Listing, owned, pauseAfter } from "./mcp-session.ts";
+import { McpVariables } from "./mcp-variables.ts";
 import { messages } from "./messages.ts";
 import { changed, runsOfTransport, sameTransport, statusProblem } from "./own.ts";
+import { hasAuthHeader, type McpFileOAuth, sameHttpSettings } from "./pi-file-config.ts";
+import { McpPiFileSettings, type PiFileSettings } from "./pi-file-settings.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore, type StoredServer } from "./store.ts";
+import {
+	HeaderResolutionError,
+	OAuthSettingsError,
+	plainOAuthSettings,
+	resolveOAuthSettings,
+	splitHeaders,
+	valueFetch,
+} from "./value-resolution.ts";
 
 /** A server's challenge: where its resource metadata is, the scope it asks for, and its error (each: none). */
 const Challenge = obj({ resourceMetadataUrl: opt(str()), scope: opt(str()), error: opt(str()) });
@@ -120,10 +132,14 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		const sources = self.registry(McpSignInSources);
 		const blocks = self.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
 		const signIns = self.get(McpSignIns, {});
+		const fileSettings = self.get(McpPiFileSettings, { server });
+		const variables = self.get(McpVariables, {});
 		const parts = {
 			server,
 			secrets,
 			sources,
+			variables,
+			fileSettings: fileSettings.settings,
 			// Asked of `McpSignIns`, which follows the source under its own lifetime (a move marks this server, ending
 			// this connection's holders: a follow of the connection's own would end with them).
 			follow: (context: Context) => signIns.followSource({ server }, context),
@@ -136,6 +152,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		};
 		const attempts = new Attempts(parts);
 		self.on(store.servers.at(server), ({ value }) => attempts.follow(value));
+		self.on(fileSettings.settings, ({ value }) => attempts.followSettings(value));
 		// A source contributed or taken away (its plugin applied): a server using it starts over.
 		self.on(sources, () => attempts.sourcesChanged());
 		// The policy's judgement changed: the running attempt judged again.
@@ -214,6 +231,8 @@ const NONE = () => Promise.resolve();
 type Parts = {
 	readonly server: McpServerId;
 	readonly secrets: Reference<typeof Secrets>;
+	readonly variables: Reference<typeof McpVariables>;
+	readonly fileSettings: { readonly value: PiFileSettings };
 	readonly status: Writable<McpStatus>;
 	readonly tools: Writable<readonly ListedTool[]>;
 	readonly instructions: Writable<string>;
@@ -254,10 +273,12 @@ class Attempts {
 	#attempt: { readonly cancel: () => void } | undefined = undefined;
 	/** The connection while connected (its first listing in). */
 	#live: Live | undefined = undefined;
-	/** The server's last challenge at the transport followed (a 401's). */
+	/** The challenge at the transport followed (a 401's). */
 	#challenge: OAuthChallenge = {};
 	/** What the attempt under way runs, as it captured it (none between attempts). */
 	#captured: ThingRuns | undefined = undefined;
+	/** The kept HTTP settings followed last, so unrelated file edits never restart the connection. */
+	#settings: PiFileSettings | undefined = undefined;
 
 	constructor(parts: Parts) {
 		this.#parts = parts;
@@ -281,6 +302,21 @@ class Attempts {
 			this.#parts.instructions.set("");
 		}
 		if (moved) this.#challenge = {};
+		this.restart();
+	}
+
+	/** Restarts when a kept HTTP server's `mcp.json` headers or OAuth settings changed. */
+	followSettings(next: PiFileSettings): void {
+		const before = this.#settings;
+		if (before !== undefined) {
+			if (
+				before.kind === next.kind &&
+				(next.kind !== "ready" || (before.kind === "ready" && sameHttpSettings(before.settings, next.settings)))
+			) {
+				return;
+			}
+		}
+		this.#settings = next;
 		this.restart();
 	}
 
@@ -365,6 +401,12 @@ class Attempts {
 			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
+		// A kept HTTP server waits until its `mcp.json` entry settles, so it never connects without its headers/oauth.
+		const fileSettings = this.#parts.fileSettings.value;
+		if (transport.kind === "http" && fileSettings.kind === "pending") {
+			await untilAborted(context);
+			return FIRST_PAUSE_MS;
+		}
 		if (await this.#moved(transport, context)) return FIRST_PAUSE_MS;
 		const captured = runsOfTransport(transport);
 		const denied = runBlock(this.#parts.judged.value, captured);
@@ -435,7 +477,9 @@ class Attempts {
 		const stderr = opened?.stderr() ?? "";
 		const problem =
 			outcome.kind === "failed"
-				? problemOf(outcome.error, transport.kind, stderr, SERVER_ERRORS)
+				? outcome.error instanceof HeaderResolutionError || outcome.error instanceof OAuthSettingsError
+					? outcome.error.problem
+					: problemOf(outcome.error, transport.kind, stderr, SERVER_ERRORS)
 				: closedProblem(stderr);
 		status.set({ kind: "failed", problem });
 		// Ended early (`reconnect`, a new transport, the object's end): the next attempt starts at once.
@@ -512,21 +556,44 @@ class Attempts {
 						settled: NONE,
 					};
 				}
-				if (this.#token === "")
-					return { transport: new StreamableHttpTransport({ url }), stderr: NO_OUTPUT, settled: NONE };
-				const { secrets, server } = this.#parts;
+				const fileHttp =
+					this.#parts.fileSettings.value.kind === "ready" ? this.#parts.fileSettings.value.settings : undefined;
+				const { plain, dynamic } =
+					fileHttp === undefined ? { plain: {}, dynamic: [] } : splitHeaders(fileHttp.headers);
+				const hasHeaders = Object.keys(plain).length > 0;
+				const httpFetch =
+					dynamic.length > 0 ? valueFetch(globalThis.fetch, dynamic, this.#parts.variables, context) : undefined;
+				const skipOAuth = fileHttp !== undefined && hasAuthHeader(fileHttp.headers);
+				if (skipOAuth || this.#token === "") {
+					return {
+						transport: new StreamableHttpTransport({
+							url,
+							...(hasHeaders ? { headers: plain } : {}),
+							...(httpFetch === undefined ? {} : { fetch: httpFetch }),
+						}),
+						stderr: NO_OUTPUT,
+						settled: NONE,
+					};
+				}
+				const { secrets, server, variables } = this.#parts;
 				this.#credential ??= new SecretOAuthStore(secrets, server, this.#token, BACKGROUND_CONTEXT);
-				const authProvider = createMcpAuthProvider({
-					serverUrl: url,
-					store: this.#credential,
-					settings: () => ({}),
-					...PI_CLIENT,
-					onChallenge: (challenge) => {
+				const authProvider = oauthAuthProvider(
+					url,
+					fileHttp?.oauth,
+					this.#credential,
+					variables,
+					context,
+					(challenge) => {
 						this.#challenge = challenge;
 					},
-				});
+				);
 				return {
-					transport: new StreamableHttpTransport({ url, authProvider }),
+					transport: new StreamableHttpTransport({
+						url,
+						...(hasHeaders ? { headers: plain } : {}),
+						...(httpFetch === undefined ? {} : { fetch: httpFetch }),
+						authProvider,
+					}),
 					stderr: NO_OUTPUT,
 					settled: () => authProvider.settled(),
 				};
@@ -542,6 +609,57 @@ class Attempts {
 			}
 		}
 	}
+}
+
+/** How long a proactive or 401 OAuth clientSecret resolution may wait. */
+const OAUTH_RESOLVE_TIMEOUT_MS = 15_000;
+
+/** Mirrors pi-mcp's proactive refresh skew so a dynamic `clientSecret` resolves only when a refresh will run. */
+const REFRESH_SKEW_MS = 30_000;
+
+/**
+ * Auth provider for `url` using `oauth` from `mcp.json`: resolves a dynamic `clientSecret` (`$NAME`/`!command`) lazily
+ * only when a refresh is about to run, never on ordinary requests or `insufficient_scope` challenges.
+ */
+function oauthAuthProvider(
+	url: string,
+	oauth: McpFileOAuth | undefined,
+	store: SecretOAuthStore,
+	variables: Reference<typeof McpVariables>,
+	context: Context,
+	onChallenge: (challenge: OAuthChallenge) => void,
+) {
+	let current = plainOAuthSettings(oauth);
+	const provider = createMcpAuthProvider({
+		serverUrl: url,
+		store,
+		settings: () => current,
+		...PI_CLIENT,
+		onChallenge,
+	});
+	const dynamicSecret = oauth?.clientSecret !== undefined && isReference(oauth.clientSecret);
+	if (!dynamicSecret) return provider;
+	const resolve = async () => {
+		const timeout = AbortSignal.timeout(OAUTH_RESOLVE_TIMEOUT_MS);
+		const signal = context.abortSignal === undefined ? timeout : AbortSignal.any([context.abortSignal, timeout]);
+		const outcome = await resolveOAuthSettings(oauth, variables, signal, context);
+		if (outcome.kind === "problem") throw new OAuthSettingsError(outcome.problem);
+		current = outcome.settings;
+	};
+	return {
+		token: async () => {
+			const state = await store.load();
+			const expired = state?.tokensExpireAt !== undefined && state.tokensExpireAt - REFRESH_SKEW_MS <= Date.now();
+			if (expired && state?.tokens?.refresh_token) await resolve().catch(() => undefined);
+			return provider.token();
+		},
+		onUnauthorized: async (unauthorized: Parameters<NonNullable<typeof provider.onUnauthorized>>[0]) => {
+			const challenge = parseWwwAuthenticate(unauthorized.response.headers.get("www-authenticate"));
+			if (challenge.error !== "insufficient_scope") await resolve();
+			return provider.onUnauthorized!(unauthorized);
+		},
+		settled: () => provider.settled(),
+	};
 }
 
 /** Whether `a` and `b` are the same stored transport (none, or the same one field by field). */

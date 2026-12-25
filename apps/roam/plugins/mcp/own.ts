@@ -127,6 +127,23 @@ export function ownWorker(
 	return constant(principal.kind === "worker" && principal.session === session ? OWN_WORKER : NOT_OWN);
 }
 
+/** The base URL of pi's Client ID Metadata Documents on pi.dev. */
+export const PI_DOCUMENTS_BASE = "https://pi.dev/oauth";
+
+/**
+ * Whether `redirectUrl` is listed by pi's Client ID Metadata Documents: `http://127.0.0.1/callback` or
+ * `http://localhost/callback` on any port.
+ */
+export function listsPiRedirectUrl(redirectUrl: string): boolean {
+	const url = URL.parse(redirectUrl);
+	return (
+		url !== null &&
+		url.protocol === "http:" &&
+		(url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
+		url.pathname === "/callback"
+	);
+}
+
 /** Resolves once `watchable` holds another value than now, or once `context` ends. */
 export async function changed(watchable: NativeWatchable<unknown>, context: Context): Promise<void> {
 	const now = watchable.value;

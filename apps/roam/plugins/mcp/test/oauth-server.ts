@@ -38,13 +38,28 @@ export type OAuthMcp = {
 
 /** Starts the fake server. */
 export async function oauthMcp(
-	options: { readonly metadataAt?: string; readonly rejectHttpsRegistration?: true } = {},
+	options: {
+		readonly metadataAt?: string;
+		readonly rejectHttpsRegistration?: true;
+		readonly disableRegistration?: true;
+		readonly preRegistered?: readonly {
+			readonly clientId: string;
+			readonly clientSecret?: string;
+			readonly redirectUris: readonly string[];
+		}[];
+	} = {},
 ): Promise<OAuthMcp> {
 	const metadataPath = options.metadataAt ?? "/.well-known/oauth-protected-resource/mcp";
 	const state: FakeState = { tools: FIRST_TOOLS };
 	const access = new Set<string>();
 	const refresh = new Set<string>();
-	const clients = new Map<string, ReadonlySet<string>>();
+	const clients = new Map<string, { readonly redirects: ReadonlySet<string>; readonly secret?: string }>();
+	for (const entry of options.preRegistered ?? []) {
+		clients.set(entry.clientId, {
+			redirects: new Set(entry.redirectUris),
+			...(entry.clientSecret === undefined ? {} : { secret: entry.clientSecret }),
+		});
+	}
 	const codes = new Map<string, { client: string; redirect: string; challenge: string }>();
 	let registrationRequests = 0;
 	let authorized = 0;
@@ -72,12 +87,13 @@ export async function oauthMcp(
 					issuer: origin,
 					authorization_endpoint: `${origin}/authorize`,
 					token_endpoint: `${origin}/token`,
-					registration_endpoint: `${origin}/register`,
+					...(options.disableRegistration ? {} : { registration_endpoint: `${origin}/register` }),
 					response_types_supported: ["code"],
 					code_challenge_methods_supported: ["S256"],
-					token_endpoint_auth_methods_supported: ["none"],
+					token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
 				});
 			case "/register": {
+				if (options.disableRegistration) return json(response, 404, { error: "not_found" });
 				registrationRequests++;
 				const metadata = JSON.parse(await body(request)) as Record<string, unknown>;
 				const redirects = metadata.redirect_uris;
@@ -90,7 +106,7 @@ export async function oauthMcp(
 					return json(response, 400, { error: "invalid_redirect_uri" });
 				}
 				const client = `client-${clients.size + 1}`;
-				clients.set(client, new Set(redirects));
+				clients.set(client, { redirects: new Set(redirects) });
 				return json(response, 201, { ...metadata, client_id: client });
 			}
 			case "/authorize": {
@@ -98,7 +114,7 @@ export async function oauthMcp(
 				const redirect = url.searchParams.get("redirect_uri") ?? "";
 				const challenge = url.searchParams.get("code_challenge") ?? "";
 				const back = URL.parse(redirect);
-				if (back === null || !clients.get(client)?.has(redirect)) {
+				if (back === null || !clients.get(client)?.redirects.has(redirect)) {
 					return json(response, 400, { error: "invalid_redirect_uri" });
 				}
 				if (challenge === "" || url.searchParams.get("code_challenge_method") !== "S256") {
@@ -113,6 +129,11 @@ export async function oauthMcp(
 			}
 			case "/token": {
 				const params = new URLSearchParams(await body(request));
+				const clientId = params.get("client_id") ?? "";
+				const clientEntry = clients.get(clientId);
+				if (clientEntry?.secret !== undefined && params.get("client_secret") !== clientEntry.secret) {
+					return json(response, 401, { error: "invalid_client" });
+				}
 				if (params.get("grant_type") === "authorization_code") {
 					exchanges++;
 					const code = params.get("code") ?? "";
@@ -122,7 +143,7 @@ export async function oauthMcp(
 						.digest("base64url");
 					if (
 						grant === undefined ||
-						grant.client !== params.get("client_id") ||
+						grant.client !== clientId ||
 						grant.redirect !== params.get("redirect_uri") ||
 						grant.challenge !== verifier
 					) {

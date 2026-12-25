@@ -54,6 +54,16 @@ export const catalog = {
 		closed: "Der Server hat die Verbindung beendet.",
 		timedOut: "Der Server hat nicht rechtzeitig geantwortet.",
 		connectFailed: "Pi konnte sich nicht mit dem Server verbinden.",
+		headerFailed: (header: string) => `Der Befehl für den Header „${header}“ in mcp.json hat keinen Wert geliefert.`,
+		headerMissing: (header: string, names: string) =>
+			`Der Header „${header}“ in mcp.json benötigt eine nicht gesetzte Login-Shell-Variable (${names}).`,
+		headerStopped: (header: string, names: string) =>
+			`Der Header „${header}“ in mcp.json konnte seine Login-Shell-Variable derzeit nicht lesen (${names}).`,
+		oauthFailed: "Der Befehl für oauth.clientSecret in mcp.json hat keinen Wert geliefert.",
+		oauthMissing: (names: string) =>
+			`oauth.clientSecret in mcp.json benötigt eine nicht gesetzte Login-Shell-Variable (${names}).`,
+		oauthStopped: (names: string) =>
+			`oauth.clientSecret in mcp.json konnte seine Login-Shell-Variable derzeit nicht lesen (${names}).`,
 		signInNeeded: "Der Server verlangt, dass du dich anmeldest.",
 		signInAgainNeeded: "Der Server verlangt, dass du dich erneut anmeldest.",
 		signInBrowser: "Im Browser anmelden",
@@ -69,6 +79,8 @@ export const catalog = {
 		movingToSource: "Wechselt zur Adresse, zu der seine Anmeldung umgezogen ist.",
 		addressChanged:
 			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
+		oauthChanged:
+			"Die OAuth-Einstellungen des Servers haben sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",
 		notConnected: "Der Server ist nicht verbunden.",
 		sourceFixed:

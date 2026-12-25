@@ -46,6 +46,7 @@ import { McpAlias, McpServerId, McpServerKind, McpTransport } from "./contract.t
 import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { changed, MCP_FLOW } from "./own.ts";
+import { McpPiFileSettings } from "./pi-file-settings.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
@@ -61,7 +62,13 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 		 * `McpStore.setTransport`): answers what it did.
 		 */
 		setTransport: method(
-			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter, life: opt(str()) }),
+			obj({
+				server: McpServerId,
+				transport: McpTransport,
+				writer: McpWriter,
+				life: opt(str()),
+				oauthDigest: opt(str()),
+			}),
 			SetTransportResult,
 		),
 		/** Writes MCP server `server`'s alias (`""`: its name): its tools' names only, its sign-in stays. */
@@ -277,20 +284,41 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				return null;
 			},
 			keep: async ({ server, person, attempt }, ctx) => {
-				const { token, metadata: url } = await saveSignInCredential(
+				const { token, metadata } = await saveSignInCredential(
 					{ person, attempt, flow: MCP_FLOW, thing: server, binding: "thing" },
 					(credential) => {
-						// Only the matched MCP flow can supply this value. The address gates selection, not storage.
-						const { url, state } = credential as McpCredential;
-						return { value: state, metadata: url };
+						// Only the matched MCP flow can supply this value. The address and OAuth binding gate selection, not storage.
+						const { url, state, oauthDigest } = credential as McpCredential;
+						return { value: state, metadata: { url, oauthDigest } };
 					},
 					ctx,
 				);
-				// Delete only on a definite refusal (another address, or device policy holding the server back). If the call
-				// was interrupted after committing, the next activation reads which token was selected before cleaning up.
+				// Delete only on a definite refusal (another address, changed OAuth binding, or device policy holding the
+				// server back). If the call was interrupted after committing, the next activation reads which token was
+				// selected before cleaning up.
+				if (metadata.oauthDigest !== undefined) {
+					const fileSettings = await ctx.get(McpPiFileSettings, { server });
+					const current = fileSettings.settings.value;
+					const activeDigest =
+						current.kind === "ready" ? current.oauthDigest : current.kind === "none" ? "" : undefined;
+					if (activeDigest === undefined || activeDigest !== metadata.oauthDigest) {
+						await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
+						throw invalid("args", `mcp: ${server}'s OAuth settings changed during the sign-in`, {
+							message: messages.message("oauthChanged"),
+						});
+					}
+				}
 				let selected: boolean;
 				try {
-					selected = await store.setToken({ server, token, url }, ctx);
+					selected = await store.setToken(
+						{
+							server,
+							token,
+							url: metadata.url,
+							...(metadata.oauthDigest === undefined ? {} : { oauthDigest: metadata.oauthDigest }),
+						},
+						ctx,
+					);
 				} catch (error) {
 					if (isChordError(error, "forbidden"))
 						await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);

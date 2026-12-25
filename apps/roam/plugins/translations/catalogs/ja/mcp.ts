@@ -53,6 +53,16 @@ export const catalog = {
 		closed: "サーバーが接続を終了しました。",
 		timedOut: "サーバーから時間内に応答がありませんでした。",
 		connectFailed: "Piはサーバーに接続できませんでした。",
+		headerFailed: (header: string) => `mcp.jsonのヘッダー「${header}」のコマンドが値を返しませんでした。`,
+		headerMissing: (header: string, names: string) =>
+			`mcp.jsonのヘッダー「${header}」に必要なログインシェルの変数が設定されていません（${names}）。`,
+		headerStopped: (header: string, names: string) =>
+			`mcp.jsonのヘッダー「${header}」のログインシェルの変数を現在読み取れません（${names}）。`,
+		oauthFailed: "mcp.jsonのoauth.clientSecretのコマンドが値を返しませんでした。",
+		oauthMissing: (names: string) =>
+			`mcp.jsonのoauth.clientSecretに必要なログインシェルの変数が設定されていません（${names}）。`,
+		oauthStopped: (names: string) =>
+			`mcp.jsonのoauth.clientSecretのログインシェルの変数を現在読み取れません（${names}）。`,
 		signInNeeded: "サーバーがサインインを求めています。",
 		signInAgainNeeded: "サーバーに再度サインインする必要があります。",
 		signInBrowser: "ブラウザーでサインイン",
@@ -67,6 +77,7 @@ export const catalog = {
 		signInRequestFailed: "回答を送信できませんでした。もう一度お試しください。",
 		movingToSource: "サインインの移動先のアドレスに移動しています。",
 		addressChanged: "サインイン中にサーバーのアドレスが変更されました。もう一度サインインしてください。",
+		oauthChanged: "サインイン中にサーバーのOAuth設定が変更されました。もう一度サインインしてください。",
 		stdioNeedsDevice: "このデバイスでプログラムを実行できるのは、このデバイスを使用できるユーザーだけです。",
 		notConnected: "サーバーは接続されていません。",
 		sourceFixed:

@@ -14,8 +14,10 @@ import { serveFileCredentials } from "./file-credentials.ts";
 import { serveFilesStore } from "./files-store.ts";
 import { serveMcpFiles } from "./mcp-files.ts";
 import { serveMcpServer } from "./mcp-server.ts";
+import { serveMcpVariables } from "./mcp-variables.ts";
 import { McpFile } from "./own.server.ts";
 import { serveMcpPiFile } from "./pi-file.ts";
+import { serveMcpPiFileSettings } from "./pi-file-settings.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { serveSettingsKeys } from "./settings-keys.ts";
 import { mcpFilesSignInFlow, mcpSignInFlow } from "./sign-in-flow.ts";
@@ -44,6 +46,8 @@ export default defineFacet((host, self) => {
 	serveConnection(host);
 	serveMcpServer(host);
 	serveMcpPiFile(host);
+	serveMcpPiFileSettings(host);
+	serveMcpVariables(host);
 	contribute(host, mcpPlugin.id("oauth-sign-in"), (self) => {
 		const receiver = self.registry(OAuthReturnReceiver);
 		const keep = self.registry(MachineConnections);

@@ -2667,12 +2667,19 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   administrator's beside the device policy's `pi.json`; read by the server, never the agents' file): each entry is a
   kept MCP server thing in Pi (`keepThingsFrom`, section 4 "Kept things"), keyed by its name, every session of the Pi
   using it as any server in Settings. An entry is checked one by one (an `enabled` that isn't a boolean, credentials in
-  an address, `${NAME}`, a relative `cwd` are refused, value-free; `headers`, `oauth` and `env` are refused for now;
-  `timeout` and `protocol` are kept and reported not applied; `"enabled": false` is off, no thing); a stdio entry runs
+  an address, `${NAME}` outside `headers` values and `oauth.clientSecret`, a relative `cwd`, `auth` and `env`, and
+  `headers`/`oauth` on stdio entries are refused, value-free; HTTP entries accept `headers` and `oauth` read live from
+  the file (`McpPiFileSettings`, never stored in `McpStore` or exposed on the wire), with `"$NAME"`/`"${NAME}"` and
+  `"!command"` resolved per request for headers and at sign-in/refresh for `oauth.clientSecret`; the administrator's
+  layer refuses literal `oauth.clientSecret` and sensitive auth headers (`Authorization`, `Proxy-Authorization`,
+  `Cookie`); an `Authorization` header skips OAuth, and `oauth.clientId`, `callbackUrl`, `callbackPort` or
+  `clientRegistration: "cimd"` always uses loopback return with paste fallback; `timeout` and `protocol` are kept and
+  reported not applied; `"enabled": false` is off, no thing); a stdio entry runs
   on This device, its `cwd` placed there (waiting while This device isn't set up). An admin entry wins over the Pi's of
-  the same name. A changed entry keeps its thing's id, roles and shares: its address changes through
-  `McpStore.setTransport`, the one writer of a live change (another address needs signing in again, the same address
-  keeps the sign-in), fenced by the file's generation; a server's first document is written by its make
+  the same name. A changed entry keeps its thing's id, roles and shares: its address (and OAuth client binding digest)
+  changes through `McpStore.setTransport`, the one writer of a live change (another address or changed `clientId`,
+  `clientSecret` or `authServerMetadataUrl` needs signing in again, the same binding keeps the sign-in), fenced by the
+  file's generation; a server's first document is written by its make
   (`McpSignIns.make`). Over the wire, a kept server's address can't be changed (`keptField`); its Settings part shows it
   read only with a line saying the file sets it, its alias, sign-in and Reconnect as for any server.
 - **The SSH host** (`pi.ssh.host`, the ssh plugin): its address (`{ host, port?,

@@ -149,9 +149,16 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
   needs signing in again), remove it and the server goes. People can rename, share and sign in to such a server, but
   can't delete or move it, nor change its address in Settings: edit the file. An administrator's entry wins over the
   Pi's of the same name. An entry may hold `url`, or `command`, `args` and a full `cwd` (run on This device);
-  `"enabled": false` turns it off. `headers`, `oauth` and `env` aren't supported in this file yet, and Pi expands no
-  `${NAME}`. `pi-roam config` shows each server's name only; `pi-roam config check` says, without values, why an entry
-  wasn't applied.
+  `"enabled": false` turns it off. HTTP entries also accept `headers` and `oauth` (pre-registered clients with `clientId`,
+  optional `clientSecret`, `callbackUrl`, `callbackPort`, `scope`, `clientName`, `clientRegistration`,
+  `authServerMetadataUrl`); header values and `oauth.clientSecret` support `"$NAME"` / `"${NAME}"` (login-shell
+  variables) and `"!command"` (run per request for headers, and at sign-in/refresh for `oauth.clientSecret`), never
+  copied into the store or shown in reports. In the administrator's file, `oauth.clientSecret` and sensitive headers
+  (`Authorization`, `Proxy-Authorization`, `Cookie`) must be `"$NAME"` or `"!command"` references, never literals. An
+  `Authorization` header skips OAuth. A configured `oauth` client or loopback callback always uses the loopback return
+  (with paste fallback), even when Pi is opened over HTTPS. `auth` and `env` aren't supported in this file yet, and Pi
+  expands no `${NAME}` outside `headers` values and `oauth.clientSecret`. `pi-roam config` shows each server's name only;
+  `pi-roam config check` says, without values, why an entry wasn't applied.
 - **The agents' `mcp.json`** (`~/.config/pi/mcp.json`, and a project's `.pi/mcp.json` behind its switch): read by a
   session's worker on each machine it works on. Its servers are programs or addresses for that session, not things
   (Settings, "mcp.json"). The files are untrusted: credentials (`auth`, `oauth`, `headers`, or in an address), placement

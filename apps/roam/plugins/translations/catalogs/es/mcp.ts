@@ -54,6 +54,17 @@ export const catalog = {
 		closed: "El servidor cerró la conexión.",
 		timedOut: "El servidor no respondió a tiempo.",
 		connectFailed: "Pi no pudo conectarse al servidor.",
+		headerFailed: (header: string) =>
+			`El comando para el encabezado «${header}» en mcp.json no devolvió ningún valor.`,
+		headerMissing: (header: string, names: string) =>
+			`El encabezado «${header}» en mcp.json necesita una variable del shell de inicio de sesión que no está definida (${names}).`,
+		headerStopped: (header: string, names: string) =>
+			`El encabezado «${header}» en mcp.json no pudo leer ahora su variable del shell de inicio de sesión (${names}).`,
+		oauthFailed: "El comando para oauth.clientSecret en mcp.json no devolvió ningún valor.",
+		oauthMissing: (names: string) =>
+			`oauth.clientSecret en mcp.json necesita una variable del shell de inicio de sesión que no está definida (${names}).`,
+		oauthStopped: (names: string) =>
+			`oauth.clientSecret en mcp.json no pudo leer ahora su variable del shell de inicio de sesión (${names}).`,
 		signInNeeded: "El servidor te pide que inicies sesión.",
 		signInAgainNeeded: "El servidor necesita que vuelvas a iniciar sesión.",
 		signInBrowser: "Iniciar sesión en el navegador",
@@ -68,6 +79,7 @@ export const catalog = {
 		signInRequestUnavailable: "Aquí no puedes iniciar sesión en este servidor.",
 		signInRequestFailed: "Tu respuesta no llegó. Vuelve a intentarlo.",
 		addressChanged: "La dirección del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
+		oauthChanged: "La configuración OAuth del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
 		stdioNeedsDevice: "Solo quien puede usar Este dispositivo puede ejecutar un programa en él.",
 		notConnected: "El servidor no está conectado.",
 		movingToSource: "Cambiando a la nueva dirección de su inicio de sesión.",

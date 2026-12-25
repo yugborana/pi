@@ -54,6 +54,17 @@ export const catalog = {
 		closed: "Le serveur a mis fin à la connexion.",
 		timedOut: "Le serveur n’a pas répondu à temps.",
 		connectFailed: "Pi n’a pas pu se connecter au serveur.",
+		headerFailed: (header: string) =>
+			`La commande de l’en-tête « ${header} » dans mcp.json n’a renvoyé aucune valeur.`,
+		headerMissing: (header: string, names: string) =>
+			`L’en-tête « ${header} » dans mcp.json nécessite une variable du shell de connexion qui n’est pas définie (${names}).`,
+		headerStopped: (header: string, names: string) =>
+			`L’en-tête « ${header} » dans mcp.json n’a pas pu lire sa variable du shell de connexion pour le moment (${names}).`,
+		oauthFailed: "La commande de oauth.clientSecret dans mcp.json n’a renvoyé aucune valeur.",
+		oauthMissing: (names: string) =>
+			`oauth.clientSecret dans mcp.json nécessite une variable du shell de connexion qui n’est pas définie (${names}).`,
+		oauthStopped: (names: string) =>
+			`oauth.clientSecret dans mcp.json n’a pas pu lire sa variable du shell de connexion pour le moment (${names}).`,
 		signInNeeded: "Le serveur vous demande de vous connecter.",
 		signInAgainNeeded: "Le serveur vous demande de vous reconnecter.",
 		signInBrowser: "Se connecter dans le navigateur",
@@ -67,6 +78,7 @@ export const catalog = {
 		signInRequestUnavailable: "Vous ne pouvez pas vous connecter à ce serveur ici.",
 		signInRequestFailed: "Votre réponse n’a pas abouti. Réessayez.",
 		addressChanged: "L’adresse du serveur a changé pendant votre connexion. Reconnectez-vous.",
+		oauthChanged: "Les paramètres OAuth du serveur ont changé pendant votre connexion. Reconnectez-vous.",
 		stdioNeedsDevice: "Seules les personnes autorisées à utiliser « Cet appareil » peuvent y exécuter un programme.",
 		notConnected: "Le serveur n’est pas connecté.",
 		movingToSource: "Passage à l’adresse vers laquelle sa connexion a été déplacée.",

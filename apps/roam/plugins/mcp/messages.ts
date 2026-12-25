@@ -50,6 +50,16 @@ export const messages = mcpPlugin.messages({
 		closed: "The server ended the connection.",
 		timedOut: "The server didn't answer in time.",
 		connectFailed: "Pi couldn't connect to the server.",
+		headerFailed: (header: string) => `The command for header "${header}" in mcp.json didn't give a value.`,
+		headerMissing: (header: string, names: string) =>
+			`Header "${header}" in mcp.json needs a login-shell variable that isn't set (${names}).`,
+		headerStopped: (header: string, names: string) =>
+			`Header "${header}" in mcp.json couldn't read its login-shell variable now (${names}).`,
+		oauthFailed: "The command for oauth.clientSecret in mcp.json didn't give a value.",
+		oauthMissing: (names: string) =>
+			`oauth.clientSecret in mcp.json needs a login-shell variable that isn't set (${names}).`,
+		oauthStopped: (names: string) =>
+			`oauth.clientSecret in mcp.json couldn't read its login-shell variable now (${names}).`,
 		signInNeeded: "The server asks you to sign in.",
 		signInAgainNeeded: "The server needs you to sign in again.",
 		signInBrowser: "Sign in in the browser",
@@ -64,6 +74,7 @@ export const messages = mcpPlugin.messages({
 		signInRequestUnavailable: "You can't sign in to this server here.",
 		signInRequestFailed: "Your reply didn't go through. Try again.",
 		addressChanged: "The server's address changed while you were signing in. Sign in again.",
+		oauthChanged: "The server's OAuth settings changed while you were signing in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
 		movingToSource: "Moving to the address its sign-in moved to.",

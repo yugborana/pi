@@ -100,6 +100,7 @@ const Stored = obj({
 	token: str(),
 	retired: arr(str()),
 	life: str(),
+	oauthDigest: opt(str()),
 });
 
 /** The life of a document no make wrote: the initial one, before any make. */
@@ -129,16 +130,22 @@ export const McpStore = mcpPlugin.local("store", {
 		/** Writes a new MCP server `server`'s transport and the sign-in source it reaches it with (`""`: none). */
 		make: method(obj({ server: McpServerId, transport: McpTransport, source: str() })),
 		/**
-		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in): `gone`
-		 * when it has no document (deleted, or never made: nothing is made), no live thing (a make still under way), or
-		 * a document of another `life` than the one given (made again since it was read); `unchanged` for the same
-		 * transport while its thing's fact is that transport's (nothing written); else `written`. Marked, written and
-		 * settled on the server's line; refused (`forbidden`, the policy's reason) when device policy doesn't let the new
-		 * transport be written at the commit. A keeper's write commits only while its generation is the file's current
-		 * one (`staleConfig`).
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address or changed `oauthDigest`
+		 * drops its sign-in): `gone` when it has no document (deleted, or never made: nothing is made), no live thing
+		 * (a make still under way), or a document of another `life` than the one given (made again since it was read);
+		 * `unchanged` for the same transport and `oauthDigest` while its thing's fact is that transport's (nothing
+		 * written); else `written`. Marked, written and settled on the server's line when the transport or fact changes;
+		 * refused (`forbidden`, the policy's reason) when device policy doesn't let the new transport be written at the
+		 * commit. A keeper's write commits only while its generation is the file's current one (`staleConfig`).
 		 */
 		setTransport: method(
-			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter, life: opt(str()) }),
+			obj({
+				server: McpServerId,
+				transport: McpTransport,
+				writer: McpWriter,
+				life: opt(str()),
+				oauthDigest: opt(str()),
+			}),
 			SetTransportResult,
 		),
 		/**
@@ -153,7 +160,10 @@ export const McpStore = mcpPlugin.local("store", {
 		 * selecting unless the server still has the address it signed in at, device policy lets it run there and its
 		 * thing's fact is that address, at the commit.
 		 */
-		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str() }), bool()),
+		setToken: method(
+			obj({ server: McpServerId, token: str({ min: 1 }), url: str(), oauthDigest: opt(str()) }),
+			bool(),
+		),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
 		dropToken: method(obj({ server: McpServerId })),
 		/** Takes `tokens` (gone from Secrets) off MCP server `server`'s retired ones. */
@@ -250,7 +260,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					},
 					ctx,
 				),
-			setTransport: ({ server, transport, writer, life }, ctx) =>
+			setTransport: ({ server, transport, writer, life, oauthDigest }, ctx) =>
 				line.run(server, ctx, async (): Promise<SetTransportResult> => {
 					const work = workOf(ctx);
 					const stored = await servers.get(server, work);
@@ -262,10 +272,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// No live thing (its make still under way): nothing to change yet.
 					if (row === null) return "gone";
 					const runs = runsOfTransport(transport);
+					const sameOAuth = oauthDigest === undefined || (stored.oauthDigest ?? "") === oauthDigest;
 					// The same transport, and the thing's fact says so (a committed value is there only while its fact is
-					// set): nothing written. A fact not set is recovered below, the same transport written again.
-					if (sameTransport(stored.transport, transport) && row.runs !== undefined && sameRuns(row.runs, runs))
-						return "unchanged";
+					// set): check whether the OAuth client binding changed.
+					if (sameTransport(stored.transport, transport) && row.runs !== undefined && sameRuns(row.runs, runs)) {
+						if (sameOAuth) return "unchanged";
+						await self.tx(async (tx) => {
+							const draft = await tx.draft(servers, server);
+							tx.check(() => {
+								if (writer.kind === "keeper" && !file.current(writer.generation))
+									throw staleConfig(writer.file);
+							});
+							if (draft.token !== "") retire(draft);
+							if (oauthDigest === "") delete draft.oauthDigest;
+							else draft.oauthDigest = oauthDigest;
+						}, ctx);
+						return "written";
+					}
 					// Refused by the policy now: nothing marked, so a write the commit's check would refuse closes nobody's
 					// thing for nothing (a source asking again keeps no mark and settle going). The commit still decides.
 					judgeWrite(row, runs, writer);
@@ -274,14 +297,22 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					try {
 						await self.tx(async (tx) => {
 							const draft = await tx.draft(servers, server);
-							// A sign-in is its address's: another address, or a program, has none.
-							const dropsToken = draft.token !== "" && !sameAddress(draft.transport, transport);
+							const sameUrl = sameAddress(draft.transport, transport);
+							const draftSameOAuth = oauthDigest === undefined || (draft.oauthDigest ?? "") === oauthDigest;
+							// A sign-in is its address's and OAuth client binding's: another drops it.
+							const dropsToken = draft.token !== "" && (!sameUrl || !draftSameOAuth);
 							tx.check(() => {
 								if (writer.kind === "keeper" && !file.current(writer.generation))
 									throw staleConfig(writer.file);
 								judgeWrite(row, runs, writer);
 							});
 							if (dropsToken) retire(draft);
+							if (oauthDigest !== undefined) {
+								if (oauthDigest === "") delete draft.oauthDigest;
+								else draft.oauthDigest = oauthDigest;
+							} else if (!sameUrl) {
+								delete draft.oauthDigest;
+							}
 							draft.transport = transport;
 						}, ctx);
 					} finally {
@@ -308,7 +339,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					},
 					ctx,
 				),
-			setToken: ({ server, token, url }, ctx) =>
+			setToken: ({ server, token, url, oauthDigest }, ctx) =>
 				line.run(server, ctx, async () => {
 					// The server's judgement, held for this call: a policy narrowed since the sign-in started refuses it.
 					const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
@@ -320,6 +351,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							if (block !== undefined) throw policyRefusal(McpServerKind.name, block);
 						});
 						if (draft.token !== "") retire(draft);
+						if (oauthDigest !== undefined) {
+							if (oauthDigest === "") delete draft.oauthDigest;
+							else draft.oauthDigest = oauthDigest;
+						}
 						draft.token = token;
 						return true;
 					}, ctx);

@@ -34,8 +34,9 @@ const TEXTS: ProgramTexts = {
 
 /** Runs key command `command` for one request; `signal` (the request's) kills it when it ends first. */
 export async function runKeyCommand(command: string, signal: AbortSignal): Promise<CommandResult> {
-	const [file, args] =
-		process.platform === "win32" ? ["cmd.exe", ["/d", "/s", "/c", command]] : ["/bin/sh", ["-c", command]];
+	const win32 = process.platform === "win32";
+	// Wrap the command in outer quotes with `windowsVerbatimArguments` so `cmd.exe /s /c` strips only ours.
+	const [file, args] = win32 ? ["cmd.exe", ["/d", "/s", "/c", `"${command}"`]] : ["/bin/sh", ["-c", command]];
 	try {
 		const output = await runProgram(file, args, {
 			env: process.env,
@@ -43,6 +44,7 @@ export async function runKeyCommand(command: string, signal: AbortSignal): Promi
 			timeoutMs: COMMAND_TIMEOUT_MS,
 			maxBytes: COMMAND_MAX_BYTES,
 			signal,
+			...(win32 ? { windowsVerbatimArguments: true } : {}),
 			texts: TEXTS,
 		});
 		if (output.code !== 0) return { kind: "failed", why: { kind: "exit", code: output.code } };

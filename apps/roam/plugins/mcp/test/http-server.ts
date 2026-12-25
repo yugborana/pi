@@ -5,7 +5,7 @@
 // answered (`initialize`). `requireBearer` answers only a request with that bearer token. Without tools
 // (`withoutTools`) it offers prompts only; `more` lists more tools.
 
-import { createServer } from "node:http";
+import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type FakeState, type FakeTool, FIRST_TOOLS, respond } from "./fake-tools.ts";
 
@@ -19,6 +19,8 @@ export type HttpMcp = {
 	requireBearer(token: string | undefined): void;
 	/** The `Authorization` headers requests carried, in order. */
 	authorizations(): readonly string[];
+	/** All headers received on each request, in order. */
+	receivedHeaders(): readonly IncomingHttpHeaders[];
 	close(): Promise<void>;
 };
 
@@ -34,8 +36,10 @@ export async function httpMcp(
 	let stalled: Promise<void> | undefined;
 	let bearer: string | undefined;
 	const authorizations: string[] = [];
+	const receivedHeaders: IncomingHttpHeaders[] = [];
 	let connects = 0;
 	const server = createServer((request, response) => {
+		receivedHeaders.push(request.headers);
 		if (request.headers.authorization !== undefined) authorizations.push(request.headers.authorization);
 		if (bearer !== undefined && request.headers.authorization !== `Bearer ${bearer}`) {
 			response.writeHead(401, { "www-authenticate": 'Bearer realm="fake"' }).end("refused");
@@ -70,6 +74,7 @@ export async function httpMcp(
 			refusing = status;
 		},
 		authorizations: () => authorizations,
+		receivedHeaders: () => receivedHeaders,
 		requireBearer: (token) => {
 			bearer = token;
 		},

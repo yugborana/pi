@@ -52,6 +52,14 @@ export const catalog = {
 		closed: "服务器关闭了连接。",
 		timedOut: "服务器未及时响应。",
 		connectFailed: "Pi 无法连接到服务器。",
+		headerFailed: (header: string) => `mcp.json 中请求头“${header}”的命令未返回任何值。`,
+		headerMissing: (header: string, names: string) =>
+			`mcp.json 中请求头“${header}”所需的登录 shell 变量未设置（${names}）。`,
+		headerStopped: (header: string, names: string) =>
+			`mcp.json 中请求头“${header}”当前无法读取其登录 shell 变量（${names}）。`,
+		oauthFailed: "mcp.json 中 oauth.clientSecret 的命令未返回任何值。",
+		oauthMissing: (names: string) => `mcp.json 中 oauth.clientSecret 所需的登录 shell 变量未设置（${names}）。`,
+		oauthStopped: (names: string) => `mcp.json 中 oauth.clientSecret 当前无法读取其登录 shell 变量（${names}）。`,
 		signInNeeded: "服务器要求你登录。",
 		signInAgainNeeded: "服务器要求你重新登录。",
 		signInBrowser: "在浏览器中登录",
@@ -65,6 +73,7 @@ export const catalog = {
 		signInRequestUnavailable: "你无法在此登录此服务器。",
 		signInRequestFailed: "你的回复未能送达。请重试。",
 		addressChanged: "你登录期间服务器的网址已更改。请重新登录。",
+		oauthChanged: "你登录期间服务器的 OAuth 设置已更改。请重新登录。",
 		stdioNeedsDevice: "只有可以使用本设备的用户才能在其上运行程序。",
 		notConnected: "服务器未连接。",
 		movingToSource: "其登录已迁移到新网址，正在切换到该网址。",

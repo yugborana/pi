@@ -47,6 +47,8 @@ export type ProgramOptions = {
 	readonly timeoutMs: number;
 	readonly maxBytes: number;
 	readonly signal?: AbortSignal;
+	/** Passes arguments verbatim on Windows (needed for `cmd.exe /d /s /c "<command>"` with embedded quotes). */
+	readonly windowsVerbatimArguments?: boolean;
 	readonly texts: ProgramTexts;
 };
 
@@ -62,7 +64,16 @@ export function runProgram(file: string, args: readonly string[], options: Progr
 		const posix = process.platform !== "win32";
 		let child: ChildProcessByStdio<null, Readable, Readable>;
 		try {
-			child = spawn(file, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], detached: posix, windowsHide: true });
+			child = spawn(file, args, {
+				env,
+				cwd,
+				stdio: ["ignore", "pipe", "pipe"],
+				detached: posix,
+				windowsHide: true,
+				...(options.windowsVerbatimArguments === undefined
+					? {}
+					: { windowsVerbatimArguments: options.windowsVerbatimArguments }),
+			});
 		} catch {
 			// Refused before it started (a NUL in an argument): the caller's text, never Node's quoting the argument.
 			reject(new ProgramFailed("start", texts.start));

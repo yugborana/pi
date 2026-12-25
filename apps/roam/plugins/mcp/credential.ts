@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { type Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import type { McpServerKey } from "./contract.ts";
-import { serverKey } from "./own.ts";
+import { listsPiRedirectUrl, PI_DOCUMENTS_BASE, serverKey } from "./own.ts";
 
 /**
  * pi's Client ID Metadata Documents on pi.dev: they list the loopback redirect addresses
@@ -20,22 +20,15 @@ import { serverKey } from "./own.ts";
  * where the authorization server takes them; elsewhere Pi registers itself (dynamic client registration).
  */
 const PI_DOCUMENTS: McpClientMetadataDocuments = {
-	baseUrl: "https://pi.dev/oauth",
-	listsRedirectUrl: (redirectUrl) => {
-		const url = new URL(redirectUrl);
-		return (
-			url.protocol === "http:" &&
-			(url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
-			url.pathname === "/callback"
-		);
-	},
+	baseUrl: PI_DOCUMENTS_BASE,
+	listsRedirectUrl: listsPiRedirectUrl,
 };
 
 /** How Pi names itself as an OAuth client, the same at a sign-in and at a refresh. */
 export const PI_CLIENT = { clientName: "Pi", clientMetadataDocuments: PI_DOCUMENTS } as const;
 
-/** A finished sign-in's credential: the address it signed in at and pi-mcp's OAuth state there. */
-export type McpCredential = { readonly url: string; readonly state: McpOAuthState };
+/** A finished sign-in's credential: the address it signed in at, pi-mcp's OAuth state, and optional OAuth client digest. */
+export type McpCredential = { readonly url: string; readonly state: McpOAuthState; readonly oauthDigest?: string };
 
 /**
  * What a file server's sign-in is for, as the MCP files thing's `startSignIn` named it (`CredentialFlow.run`'s

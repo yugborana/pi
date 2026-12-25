@@ -1,12 +1,15 @@
 // This Pi's `mcp.json` and its administrator's, kept as MCP server things (`keepThingsFrom`, target §4 "Kept things"):
-// one `pi.mcp.server` per entry, in Pi, kept by this plugin from its layer. An entry is checked (`pi-file-config.ts`),
-// its stdio folder placed on This device (an entry with one waits while This device isn't set up: its seed's arrival
-// is a wake), and its input checked against the kind's before anything is written. A changed entry's thing keeps its
-// id, roles and shares: its transport changes through `McpSignIns.setTransport`, the one writer, fenced by the file's
-// generation (another address needs signing in again); the thing's name stays as people renamed it. Reasons never quote
-// a value.
+// one `pi.mcp.server` per entry, in Pi, kept by this plugin from its layer (`McpPiFileKeeper`, exposing `declarations`
+// and `settled` so `pi-file-settings.ts` and `mcp-variables.ts` follow the active entries without duplicating headers or
+// `oauth.clientSecret` in `McpStore`). An entry is checked (`pi-file-config.ts`), its stdio folder placed on This device
+// (an entry with one waits while This device isn't set up: its seed's arrival is a wake), and its input checked against
+// the kind's before anything is written. A changed entry's thing keeps its id, roles and shares: its transport (and
+// `oauthDigest` binding) changes through `McpSignIns.setTransport`, the one writer, fenced by the file's generation
+// (another address or OAuth client binding needs signing in again); the thing's name stays as people renamed it.
+// Reasons never quote a value.
 
 import {
+	arr,
 	type Context,
 	type Ctx,
 	contribute,
@@ -16,10 +19,12 @@ import {
 	type PiRoamPrincipal,
 	pathParts,
 	type Static,
+	ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
+	KeptDeclaration,
 	KeptDeclarations,
 	type KeptEntry,
 	keepThingsFrom,
@@ -32,11 +37,22 @@ import {
 import { McpServerKind, type McpTransport } from "./contract.ts";
 import { McpFile, type McpFileSchema, placedTransport } from "./own.server.ts";
 import { layerEntriesOf, type PiFileEntry } from "./pi-file-config.ts";
+import { oauthBindingDigest } from "./pi-file-settings.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { McpSignIns } from "./sign-ins.ts";
 
 /** This Pi's mcp.json as its schema reads it: the raw entries by name. */
 type McpFileValue = Static<typeof McpFileSchema>;
+
+/** The keeper's live declarations and settled thing ids, shared with `pi-file-settings.ts` and `mcp-variables.ts`. */
+export const McpPiFileKeeper = mcpPlugin.local("pi-file-keeper", {
+	version: 1,
+	params: {},
+	members: {
+		declarations: arr(KeptDeclaration),
+		settled: arr(ThingId),
+	},
+});
 
 /** Who places a file's stdio folder: the server (a file's servers are the Pi's). */
 const SERVER = { kind: "server" } as const;
@@ -49,7 +65,7 @@ const SYSTEM = process.platform === "win32" ? "windows" : "posix";
 
 /** Keeps this Pi's and its administrator's mcp.json servers in step, for the host's life (the file's head). */
 export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
-	contribute(host, mcpPlugin.id("keeper"), (self) => {
+	host.serve(McpPiFileKeeper, (_params, self) => {
 		const signIns = self.get(McpSignIns, {});
 		const things = self.get(Things, {});
 		// This Device's seeded id (`""` on a fresh Pi until it is made): a stdio folder needs it placed.
@@ -78,6 +94,7 @@ export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
 				if (context.abortSignal?.aborted === true) throw error;
 				return { kind: "refused", reason: placementReason(error) };
 			}
+			const oauthDigest = oauthBindingDigest(entry.httpSettings?.oauth);
 			const kept: KeptEntry = keptEntry(McpServerKind, {
 				key: name,
 				name,
@@ -86,7 +103,10 @@ export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
 				layer,
 				update: async (thing, generation, context) => {
 					const writer = { kind: "keeper", keeper: mcpPlugin.name, file: McpFile.name, generation } as const;
-					const result = await signIns.setTransport({ server: thing, transport: placed, writer }, context);
+					const result = await signIns.setTransport(
+						{ server: thing, transport: placed, writer, oauthDigest },
+						context,
+					);
 					// A live thing whose document is missing is no success: reported not applied.
 					if (result === "gone") throw new Error("its stored data is missing");
 				},
@@ -98,7 +118,7 @@ export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
 					: `${notApplied.join(" and ")} ${notApplied.length === 1 ? "isn't" : "aren't"} applied to this Pi's servers`;
 			return { kind: "entry", entry: kept, ...(note === undefined ? {} : { note }) };
 		};
-		const kept = keepThingsFrom(self, McpFile, {
+		return keepThingsFrom(self, McpFile, {
 			keeper: mcpPlugin.name,
 			reporter: mcpPlugin.id("keeper"),
 			kinds: [McpServerKind.name],
@@ -110,7 +130,7 @@ export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
 			entries: async (read, ctx, context) => {
 				const entries = new Map<string, LayerEntry>();
 				const pi = await things.pi({}, context);
-				for (const [name, entry] of layerEntriesOf(rawOf(read.value)))
+				for (const [name, entry] of layerEntriesOf(rawOf(read.value), read.layer))
 					entries.set(
 						name,
 						entry.kind === "server" ? await preparedEntry(name, entry, read.layer, pi, ctx, context) : entry,
@@ -118,9 +138,11 @@ export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
 				return entries;
 			},
 		});
-		// Policy judges kept makes by the keeper's declarations (`make: "listed"`: the administrator's own entries).
-		self.contribute(KeptDeclarations, kept.declarations);
 	});
+	// Policy judges kept makes by the keeper's declarations (`make: "listed"`: the administrator's own entries).
+	contribute(host, mcpPlugin.id("keeper"), (self) =>
+		self.contribute(KeptDeclarations, self.get(McpPiFileKeeper, {}).declarations),
+	);
 }
 
 /** A layer's raw entries by name. */

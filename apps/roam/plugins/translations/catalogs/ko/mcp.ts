@@ -51,6 +51,16 @@ export const catalog = {
 		closed: "서버가 연결을 종료했습니다.",
 		timedOut: "서버가 제시간에 응답하지 않았습니다.",
 		connectFailed: "Pi가 서버에 연결하지 못했습니다.",
+		headerFailed: (header: string) => `mcp.json의 "${header}" 헤더 명령이 값을 반환하지 않았습니다.`,
+		headerMissing: (header: string, names: string) =>
+			`mcp.json의 "${header}" 헤더에 필요한 로그인 셸 변수가 설정되어 있지 않습니다(${names}).`,
+		headerStopped: (header: string, names: string) =>
+			`mcp.json의 "${header}" 헤더의 로그인 셸 변수를 지금 읽을 수 없습니다(${names}).`,
+		oauthFailed: "mcp.json의 oauth.clientSecret 명령이 값을 반환하지 않았습니다.",
+		oauthMissing: (names: string) =>
+			`mcp.json의 oauth.clientSecret에 필요한 로그인 셸 변수가 설정되어 있지 않습니다(${names}).`,
+		oauthStopped: (names: string) =>
+			`mcp.json의 oauth.clientSecret의 로그인 셸 변수를 지금 읽을 수 없습니다(${names}).`,
 		signInNeeded: "서버에서 로그인을 요청합니다.",
 		signInAgainNeeded: "서버에 다시 로그인해야 합니다.",
 		signInBrowser: "브라우저에서 로그인",
@@ -64,6 +74,7 @@ export const catalog = {
 		signInRequestUnavailable: "여기서는 이 서버에 로그인할 수 없습니다.",
 		signInRequestFailed: "응답을 전달하지 못했습니다. 다시 시도하세요.",
 		addressChanged: "로그인하는 동안 서버 주소가 바뀌었습니다. 다시 로그인하세요.",
+		oauthChanged: "로그인하는 동안 서버의 OAuth 설정이 바뀌었습니다. 다시 로그인하세요.",
 		stdioNeedsDevice: "이 기기를 사용할 수 있는 사용자만 이 기기에서 프로그램을 실행할 수 있습니다.",
 		notConnected: "서버가 연결되어 있지 않습니다.",
 		movingToSource: "로그인이 옮겨 간 주소로 서버 주소를 바꾸는 중입니다.",
