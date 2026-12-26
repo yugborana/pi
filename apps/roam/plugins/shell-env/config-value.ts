@@ -1,7 +1,7 @@
-// pi's grammar of a configured value (a header value or `oauth.clientSecret` in this Pi's mcp.json, matching models.json):
-// a leading `!` makes the rest a command whose output is the value; otherwise the text is a template where `$NAME` and
-// `${NAME}` read a variable of the login shell, `$$` is a literal `$` and `$!` a literal `!`. Pure: variables and
-// commands are resolved on the server (`mcp-variables.ts`, `value-commands.ts`).
+// pi's grammar of a configured value (a key or header in models.json, an owner's key value in the app, or a header or
+// `oauth.clientSecret` in this Pi's mcp.json): a leading `!` makes the rest a command whose output is the value;
+// otherwise the text is a template where `$NAME` and `${NAME}` read a variable, `$$` is a literal `$` and `$!` a
+// literal `!`. Pure: variables and commands are resolved by each caller.
 
 /** One part of a template: literal text, or a variable read when the value is used. */
 export type TemplatePart =
@@ -18,7 +18,7 @@ export type Resolved =
 	| { readonly kind: "value"; readonly value: string }
 	| { readonly kind: "missing"; readonly names: readonly string[] };
 
-/** Parses `text` as pi's configured-value grammar does. */
+/** Parses `text` as pi does (`resolve-config-value.ts`). */
 export function parseConfigValue(text: string): ConfigValueRef {
 	if (text.startsWith("!")) return { kind: "command", command: text.slice(1) };
 	return { kind: "template", parts: templateParts(text) };

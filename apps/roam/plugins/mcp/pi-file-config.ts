@@ -9,9 +9,9 @@
 // fields (Pi expands none there), a stdio folder that isn't a full path. `timeout` and `protocol` are kept, reported
 // as not applied. Reasons never quote a value (`file-entries.ts`). Pure: placement on This device is `pi-file.ts`'s.
 
-import { checkValue, isFullPath, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { checkValue, isFullPath } from "@earendil-works/pi-roam/v1";
 import { validateMcpServerConfig } from "@earendil-works/pi-roam/v1/server";
-import { isReference } from "./config-value.ts";
+import { isReference } from "@earendil-works/pi-roam/v1/shell-env";
 import { McpServerInput } from "./contract.ts";
 import { ADDRESS_CREDENTIALS, carriesCredentials, hasVariable, isObject, UNEXPANDED } from "./file-entries.ts";
 import { listsPiRedirectUrl } from "./own.ts";
@@ -87,7 +87,7 @@ const VALIDATE_OPTIONS = {
 
 /** Each server of a layer's `mcpServers` (`servers`, raw by name) checked (see the file's head), by name. */
 export function layerEntriesOf(
-	servers: Readonly<Record<string, JsonValue>>,
+	servers: Readonly<Record<string, unknown>>,
 	layer: PiFileLayer = "pi",
 ): ReadonlyMap<string, PiFileEntry> {
 	const entries = new Map<string, PiFileEntry>();
@@ -96,7 +96,7 @@ export function layerEntriesOf(
 }
 
 /** Server `name`'s entry `raw` checked at `layer`. */
-export function piFileEntryOf(name: string, raw: JsonValue, layer: PiFileLayer = "pi"): PiFileEntry {
+export function piFileEntryOf(name: string, raw: unknown, layer: PiFileLayer = "pi"): PiFileEntry {
 	return entryOf(name, raw, layer);
 }
 
@@ -123,7 +123,7 @@ export function sameHttpSettings(a: McpFileHttpSettings | undefined, b: McpFileH
 }
 
 /** Server `name`'s entry `raw` checked at `layer`. */
-function entryOf(name: string, raw: JsonValue, layer: PiFileLayer): PiFileEntry {
+function entryOf(name: string, raw: unknown, layer: PiFileLayer): PiFileEntry {
 	const refused = (reason: string): PiFileEntry => ({ kind: "refused", reason });
 	if (!isObject(raw)) return refused("an entry must be an object");
 	// A valid off never leaves a connection running because of a field the kind can't hold.

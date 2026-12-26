@@ -75,6 +75,8 @@ export const messages = mcpPlugin.messages({
 		signInRequestFailed: "Your reply didn't go through. Try again.",
 		addressChanged: "The server's address changed while you were signing in. Sign in again.",
 		oauthChanged: "The server's OAuth settings changed while you were signing in. Sign in again.",
+		configNotReady: "The server's configuration isn't ready yet. Try again in a moment.",
+		authHeaderSignIn: "This server signs in with an Authorization header from mcp.json.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
 		movingToSource: "Moving to the address its sign-in moved to.",

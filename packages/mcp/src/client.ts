@@ -261,11 +261,6 @@ function isConnectionLost(error: unknown): boolean {
 	);
 }
 
-/** Whether a transport error reports a missing or unexecutable command (Windows cross-spawn reports it on exit). */
-function isNotFoundError(error: Error): boolean {
-	return "code" in error && (error.code === "ENOENT" || error.code === "EACCES");
-}
-
 /** Thrown for an `initialize` answered with the stateless revision, which has no handshake. */
 class StatelessInitializeError extends Error {}
 
@@ -351,7 +346,8 @@ export class McpClient {
 			transport.onMessage((message) => this.handleMessage(message)),
 			// Transport errors are reported only, except ENOENT/EACCES during connect (cross-spawn on Windows).
 			transport.onError((error) => {
-				if (this.state === "connecting" && isNotFoundError(error)) this.connectError = error;
+				if (this.state === "connecting" && "code" in error && (error.code === "ENOENT" || error.code === "EACCES"))
+					this.connectError = error;
 				this.emitError(error);
 			}),
 			transport.onClose(() => this.handleTransportClose()),

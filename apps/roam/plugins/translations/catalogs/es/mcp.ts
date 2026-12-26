@@ -80,6 +80,8 @@ export const catalog = {
 		signInRequestFailed: "Tu respuesta no llegó. Vuelve a intentarlo.",
 		addressChanged: "La dirección del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
 		oauthChanged: "La configuración OAuth del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
+		configNotReady: "La configuración del servidor aún no está lista. Inténtalo de nuevo en un momento.",
+		authHeaderSignIn: "Este servidor inicia sesión con una cabecera Authorization de mcp.json.",
 		stdioNeedsDevice: "Solo quien puede usar Este dispositivo puede ejecutar un programa en él.",
 		notConnected: "El servidor no está conectado.",
 		movingToSource: "Cambiando a la nueva dirección de su inicio de sesión.",

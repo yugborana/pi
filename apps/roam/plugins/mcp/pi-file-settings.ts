@@ -9,7 +9,6 @@ import { createHash } from "node:crypto";
 import {
 	type FacetHost,
 	int,
-	type JsonValue,
 	lit,
 	map,
 	obj,
@@ -158,7 +157,7 @@ export function piFileSettingsOf(
 	if (declaration.kind !== McpServerKind.name) return NO_FILE_SETTINGS;
 	const layer = now.layers[declaration.layer];
 	if (layer.kind !== "read") return last ?? PENDING_FILE_SETTINGS;
-	const rawServers = (layer.value.mcpServers ?? {}) as Readonly<Record<string, JsonValue>>;
+	const rawServers = layer.value.mcpServers ?? {};
 	if (!Object.hasOwn(rawServers, declaration.key)) return last ?? PENDING_FILE_SETTINGS;
 	const entry = piFileEntryOf(declaration.key, rawServers[declaration.key]!, declaration.layer);
 	if (entry.kind !== "server") return last ?? PENDING_FILE_SETTINGS;

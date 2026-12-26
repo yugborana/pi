@@ -284,8 +284,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 									throw staleConfig(writer.file);
 							});
 							if (draft.token !== "") retire(draft);
-							if (oauthDigest === "") delete draft.oauthDigest;
-							else draft.oauthDigest = oauthDigest;
+							writeOAuthDigest(draft, oauthDigest);
 						}, ctx);
 						return "written";
 					}
@@ -307,12 +306,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 								judgeWrite(row, runs, writer);
 							});
 							if (dropsToken) retire(draft);
-							if (oauthDigest !== undefined) {
-								if (oauthDigest === "") delete draft.oauthDigest;
-								else draft.oauthDigest = oauthDigest;
-							} else if (!sameUrl) {
-								delete draft.oauthDigest;
-							}
+							if (oauthDigest !== undefined || !sameUrl) writeOAuthDigest(draft, oauthDigest ?? "");
 							draft.transport = transport;
 						}, ctx);
 					} finally {
@@ -351,10 +345,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							if (block !== undefined) throw policyRefusal(McpServerKind.name, block);
 						});
 						if (draft.token !== "") retire(draft);
-						if (oauthDigest !== undefined) {
-							if (oauthDigest === "") delete draft.oauthDigest;
-							else draft.oauthDigest = oauthDigest;
-						}
+						writeOAuthDigest(draft, oauthDigest);
 						draft.token = token;
 						return true;
 					}, ctx);
@@ -409,6 +400,13 @@ function currentOf(transport: StoredServer["transport"]): Current {
 function retire(draft: StoredServer): void {
 	draft.retired.push(draft.token);
 	draft.token = "";
+}
+
+/** Updates `draft`'s OAuth binding digest (`""` clears it; `undefined` leaves it untouched). */
+function writeOAuthDigest(draft: StoredServer, oauthDigest: string | undefined): void {
+	if (oauthDigest === undefined) return;
+	if (oauthDigest === "") delete draft.oauthDigest;
+	else draft.oauthDigest = oauthDigest;
 }
 
 /** Whether `next` is an HTTP server at `old`'s address. */

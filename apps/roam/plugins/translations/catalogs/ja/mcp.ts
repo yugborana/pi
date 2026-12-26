@@ -78,6 +78,8 @@ export const catalog = {
 		movingToSource: "サインインの移動先のアドレスに移動しています。",
 		addressChanged: "サインイン中にサーバーのアドレスが変更されました。もう一度サインインしてください。",
 		oauthChanged: "サインイン中にサーバーのOAuth設定が変更されました。もう一度サインインしてください。",
+		configNotReady: "サーバーの設定はまだ準備ができていません。少し待ってからもう一度お試しください。",
+		authHeaderSignIn: "このサーバーは mcp.json の Authorization ヘッダーで認証します。",
 		stdioNeedsDevice: "このデバイスでプログラムを実行できるのは、このデバイスを使用できるユーザーだけです。",
 		notConnected: "サーバーは接続されていません。",
 		sourceFixed:

@@ -7,15 +7,25 @@
 
 import type { Context, MessageData, Problem, Reference } from "@earendil-works/pi-roam/v1";
 import type { createMcpAuthProvider } from "@earendil-works/pi-roam/v1/server";
+import { type ProgramTexts, runConfigCommand } from "@earendil-works/pi-roam/v1/server/shell-env";
+import { isReference, parseConfigValue, resolveTemplate, variablesOf } from "@earendil-works/pi-roam/v1/shell-env";
+import type { McpVariables } from "./mcp-variables.ts";
+import { messages } from "./messages.ts";
+import type { McpFileOAuth } from "./pi-file-config.ts";
 
 /** OAuth client settings accepted by pi-mcp's `createMcpAuthProvider` and `startMcpSignIn`. */
 export type ResolvedMcpOAuthSettings = ReturnType<Parameters<typeof createMcpAuthProvider>[0]["settings"]>;
 
-import { isReference, parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
-import type { McpVariables } from "./mcp-variables.ts";
-import { messages } from "./messages.ts";
-import type { McpFileOAuth } from "./pi-file-config.ts";
-import { runValueCommand } from "./value-commands.ts";
+/** What value resolution needs from `McpVariables` (keeps unit tests free of casts). */
+export type VariablesReader = Pick<Reference<typeof McpVariables>, "read">;
+
+/** The command runner's value-free failure texts for `mcp.json`. */
+const COMMAND_TEXTS: ProgramTexts = {
+	start: "mcp: a value command could not start",
+	long: "mcp: a value command took too long",
+	much: "mcp: a value command printed too much",
+	stopped: "mcp: a value command was stopped",
+};
 
 /** Why a configured header or `oauth.clientSecret` failed to resolve (value-free). */
 export type ValueProblem =
@@ -64,8 +74,8 @@ export class OAuthSettingsError extends Error {
 	}
 }
 
-/** How long a single per-request header resolution may wait. */
-const RESOLVE_TIMEOUT_MS = 15_000;
+/** How long a single configured-value resolution may wait. */
+export const RESOLVE_TIMEOUT_MS = 15_000;
 
 /** The user-facing value-free message for `problem`. */
 export function valueProblemMessage(problem: ValueProblem): MessageData {
@@ -112,13 +122,13 @@ export function splitHeaders(headers: Readonly<Record<string, string>>): {
 /** Resolves configured value `text` once: its `!command` run, or its `$NAME` variables read from `variables`. */
 export async function resolveValue(
 	text: string,
-	variables: Reference<typeof McpVariables>,
+	variables: VariablesReader,
 	signal: AbortSignal,
 	context: Context,
 ): Promise<ValueOutcome> {
 	const ref = parseConfigValue(text);
 	if (ref.kind === "command") {
-		const run = await runValueCommand(ref.command, signal);
+		const run = await runConfigCommand(ref.command, COMMAND_TEXTS, signal);
 		switch (run.kind) {
 			case "value":
 				return { kind: "value", value: run.value };
@@ -148,7 +158,7 @@ export async function resolveValue(
 /** Resolves `dynamic` header entries into a plain header map, or returns the first value-free problem. */
 export async function resolveDynamicHeaders(
 	dynamic: readonly (readonly [string, string])[],
-	variables: Reference<typeof McpVariables>,
+	variables: VariablesReader,
 	signal: AbortSignal,
 	context: Context,
 ): Promise<
@@ -178,7 +188,7 @@ export async function resolveDynamicHeaders(
 /** Converts `oauth` from `mcp.json` into `McpOAuthSettings`, resolving `clientSecret` if present. */
 export async function resolveOAuthSettings(
 	oauth: McpFileOAuth | undefined,
-	variables: Reference<typeof McpVariables>,
+	variables: VariablesReader,
 	signal: AbortSignal,
 	context: Context,
 ): Promise<
@@ -197,21 +207,7 @@ export async function resolveOAuthSettings(
 		}
 		clientSecret = outcome.value;
 	}
-	return {
-		kind: "settings",
-		settings: {
-			...(oauth.clientId === undefined ? {} : { clientId: oauth.clientId }),
-			...(clientSecret === undefined ? {} : { clientSecret }),
-			...(oauth.callbackPort === undefined ? {} : { callbackPort: oauth.callbackPort }),
-			...(oauth.callbackUrl === undefined ? {} : { callbackUrl: oauth.callbackUrl }),
-			...(oauth.scope === undefined ? {} : { scope: oauth.scope }),
-			...(oauth.clientName === undefined ? {} : { clientName: oauth.clientName }),
-			...(oauth.clientRegistration === undefined ? {} : { clientRegistration: oauth.clientRegistration }),
-			...(oauth.authServerMetadataUrl === undefined
-				? {}
-				: { authServerMetadataUrl: new URL(oauth.authServerMetadataUrl) }),
-		},
-	};
+	return { kind: "settings", settings: toOAuthSettings(oauth, clientSecret) };
 }
 
 /** Converts `oauth` into `McpOAuthSettings` without resolving a reference `clientSecret` (plain values unescaped). */
@@ -223,6 +219,11 @@ export function plainOAuthSettings(oauth: McpFileOAuth | undefined): ResolvedMcp
 		const resolved = ref.kind === "template" ? resolveTemplate(ref.parts, () => undefined) : undefined;
 		clientSecret = resolved?.kind === "value" ? resolved.value : oauth.clientSecret;
 	}
+	return toOAuthSettings(oauth, clientSecret);
+}
+
+/** Copies `oauth` fields and resolved `clientSecret` into pi-mcp's settings shape. */
+function toOAuthSettings(oauth: McpFileOAuth, clientSecret: string | undefined): ResolvedMcpOAuthSettings {
 	return {
 		...(oauth.clientId === undefined ? {} : { clientId: oauth.clientId }),
 		...(clientSecret === undefined ? {} : { clientSecret }),
@@ -244,7 +245,7 @@ export function plainOAuthSettings(oauth: McpFileOAuth | undefined): ResolvedMcp
 export function valueFetch(
 	baseFetch: typeof fetch,
 	dynamic: readonly (readonly [string, string])[],
-	variables: Reference<typeof McpVariables>,
+	variables: VariablesReader,
 	context: Context,
 ): typeof fetch {
 	let lastResolved: Record<string, string> | undefined;

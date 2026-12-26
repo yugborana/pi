@@ -7,38 +7,34 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type Reference,
-	type ThingId,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
-import { keyedThingId } from "@earendil-works/pi-roam/v1/server";
+import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type KeptDeclaration, keyedThingId } from "@earendil-works/pi-roam/v1/server";
 import { McpServerKind } from "../contract.ts";
-import type { McpVariables } from "../mcp-variables.ts";
-import { oauthBindingDigest, piFileSettingsOf } from "../pi-file-settings.ts";
+import { type KeptFileInputs, oauthBindingDigest, piFileSettingsOf } from "../pi-file-settings.ts";
+import { mcpPlugin } from "../plugin.ts";
 import {
 	HeaderResolutionError,
 	plainOAuthSettings,
 	resolveDynamicHeaders,
 	resolveOAuthSettings,
 	splitHeaders,
+	type VariablesReader,
 	valueFetch,
 } from "../value-resolution.ts";
 
-/** Fake `McpVariables` reference returning the given map of present/missing/stopped names. */
+/** Fake `VariablesReader` returning the given map of present/missing/stopped names. */
 function fakeVariables(reply: {
 	readonly values?: Record<string, string>;
 	readonly missing?: string[];
 	readonly stopped?: string[];
-}): Reference<typeof McpVariables> {
+}): VariablesReader {
 	return {
 		read: async () => ({
 			values: reply.values ?? {},
 			missing: reply.missing ?? [],
 			stopped: reply.stopped ?? [],
 		}),
-	} as unknown as Reference<typeof McpVariables>;
+	};
 }
 
 describe("value resolution helpers", () => {
@@ -222,20 +218,21 @@ describe("pi-file-settings helpers", () => {
 	});
 
 	it("returns pending before settle, ready once settled, reuses equal state, preserves last on invalid edit, and clears on stdio", () => {
-		const declaration = {
-			keeper: "pi.mcp",
+		const declaration: KeptDeclaration = {
+			keeper: mcpPlugin.name,
 			file: "mcp.json",
 			kind: McpServerKind.name,
 			key: "slack",
-			layer: "pi" as const,
+			layer: "pi",
+			prepared: null,
 			generation: 1,
-		} as const;
-		const stateWith = (entry: unknown, generation = 1) => ({
+		};
+		const stateWith = (entry: unknown, generation = 1): KeptFileInputs["now"] => ({
 			name: "mcp.json",
 			generation,
 			layers: {
-				admin: { kind: "absent" as const },
-				pi: { kind: "read" as const, value: { mcpServers: { slack: entry } }, sources: [] },
+				admin: { kind: "absent" },
+				pi: { kind: "read", value: { mcpServers: { slack: entry } }, sources: [] },
 			},
 			problems: [],
 		});
@@ -243,7 +240,7 @@ describe("pi-file-settings helpers", () => {
 		const pending = piFileSettingsOf(
 			thing,
 			pi,
-			{ now: stateWith({ url: "https://slack.example/mcp" }) as never, settled: [], declarations: [] },
+			{ now: stateWith({ url: "https://slack.example/mcp" }), settled: [], declarations: [] },
 			undefined,
 		);
 		assert.deepEqual(pending, { kind: "pending" });
@@ -255,9 +252,9 @@ describe("pi-file-settings helpers", () => {
 				now: stateWith({
 					url: "https://slack.example/mcp",
 					oauth: { clientId: "c1", callbackUrl: "http://localhost:3118/callback" },
-				}) as never,
+				}),
 				settled: [thing],
-				declarations: [declaration as never],
+				declarations: [declaration],
 			},
 			undefined,
 		);
@@ -274,9 +271,9 @@ describe("pi-file-settings helpers", () => {
 						oauth: { clientId: "c1", callbackUrl: "http://localhost:3118/callback" },
 					},
 					2,
-				) as never,
+				),
 				settled: [thing],
-				declarations: [declaration as never],
+				declarations: [declaration],
 			},
 			first,
 		);
@@ -286,9 +283,9 @@ describe("pi-file-settings helpers", () => {
 			thing,
 			pi,
 			{
-				now: stateWith({ url: "https://slack.example/mcp", headers: { "Bad Name": "x" } }, 3) as never,
+				now: stateWith({ url: "https://slack.example/mcp", headers: { "Bad Name": "x" } }, 3),
 				settled: [thing],
-				declarations: [declaration as never],
+				declarations: [declaration],
 			},
 			first,
 		);
@@ -298,9 +295,9 @@ describe("pi-file-settings helpers", () => {
 			thing,
 			pi,
 			{
-				now: stateWith({ command: "node" }, 4) as never,
+				now: stateWith({ command: "node" }, 4),
 				settled: [thing],
-				declarations: [declaration as never],
+				declarations: [declaration],
 			},
 			first,
 		);

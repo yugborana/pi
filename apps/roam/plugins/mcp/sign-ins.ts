@@ -299,8 +299,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				if (metadata.oauthDigest !== undefined) {
 					const fileSettings = await ctx.get(McpPiFileSettings, { server });
 					const current = fileSettings.settings.value;
-					const activeDigest =
-						current.kind === "ready" ? current.oauthDigest : current.kind === "none" ? "" : undefined;
+					const activeDigest = current.kind === "ready" ? current.oauthDigest : undefined;
 					if (activeDigest === undefined || activeDigest !== metadata.oauthDigest) {
 						await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
 						throw invalid("args", `mcp: ${server}'s OAuth settings changed during the sign-in`, {

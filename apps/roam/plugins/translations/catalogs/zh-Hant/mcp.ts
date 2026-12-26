@@ -75,6 +75,8 @@ export const catalog = {
 		movingToSource: "登入的網址已變更，正在移至新網址。",
 		addressChanged: "您登入期間，伺服器的網址已變更。請重新登入。",
 		oauthChanged: "您登入期間，伺服器的 OAuth 設定已變更。請重新登入。",
+		configNotReady: "伺服器設定尚未就緒，請稍後再試。",
+		authHeaderSignIn: "此伺服器使用 mcp.json 中的 Authorization 標頭進行驗證。",
 		stdioNeedsDevice: "只有可以使用這部裝置的使用者，才能在其上執行程式。",
 		notConnected: "伺服器尚未連線。",
 		sourceFixed: "此伺服器的網址，以及 Pi 登入此伺服器的方式，來自 Pi 的其他部分，無法在此變更。",

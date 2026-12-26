@@ -17,7 +17,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { mergeHeaders } from "@earendil-works/pi-roam/v1/server";
-import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
+import { parseConfigValue, resolveTemplate, variablesOf } from "@earendil-works/pi-roam/v1/shell-env";
 import type { KeyProblem, RequestAuth } from "./contract.ts";
 import { runKeyCommand } from "./key-commands.ts";
 import { messages } from "./messages.ts";

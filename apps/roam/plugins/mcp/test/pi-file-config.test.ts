@@ -18,8 +18,7 @@ import {
 
 /** The entries of `servers`, by name. */
 function entries(servers: Record<string, unknown>, layer: PiFileLayer = "pi"): Record<string, PiFileEntry> {
-	// The test's entries are JSON.
-	return Object.fromEntries(layerEntriesOf(servers as never, layer));
+	return Object.fromEntries(layerEntriesOf(servers, layer));
 }
 
 /** Entry `entry`'s reason when refused. */

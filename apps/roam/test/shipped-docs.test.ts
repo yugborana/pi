@@ -36,18 +36,11 @@ function relativeLinks(text: string): string[] {
 
 /** The files `npm pack` would ship, relative to `apps/roam`. */
 async function packed(): Promise<ReadonlySet<string>> {
+	const options = { cwd: APP, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 };
 	const { stdout } =
 		process.platform === "win32"
-			? await run("cmd.exe", ["/d", "/s", "/c", "npm.cmd pack --dry-run --json --ignore-scripts"], {
-					cwd: APP,
-					timeout: 120_000,
-					maxBuffer: 64 * 1024 * 1024,
-				})
-			: await run("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-					cwd: APP,
-					timeout: 120_000,
-					maxBuffer: 64 * 1024 * 1024,
-				});
+			? await run("cmd.exe", ["/d", "/s", "/c", "npm.cmd pack --dry-run --json --ignore-scripts"], options)
+			: await run("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], options);
 	const [pack] = JSON.parse(stdout) as [{ files: { path: string }[] }];
 	return new Set(pack.files.map(({ path }) => path));
 }

@@ -13,8 +13,11 @@ agents or people to call.
 - **The program runner** (`runProgram`, server only): how server code runs a program whose output it reads (the login
   shell here, the model providers' `"!command"` key values): its input closed, its output bounded, killed at its
   deadline with everything it started (on Windows, the program alone).
-- Its one follower today is the providers plugin: the variables named by owners' key and header values and by the
-  `models.json` entries in force.
+- **The configured-value grammar and command runner** (`@earendil-works/pi-roam/v1/shell-env`, `runConfigCommand` on
+  server): pi's `"$NAME"`, `"${NAME}"`, `"$$"`, `"$!"` and `"!command"` parsing and per-use command runner shared by
+  the providers and mcp plugins.
+- Its followers today are the providers plugin (owners' key and header values and `models.json` entries in force) and
+  the mcp plugin (`headers` and `oauth.clientSecret` in this Pi's `mcp.json`).
 
 ## Rules
 

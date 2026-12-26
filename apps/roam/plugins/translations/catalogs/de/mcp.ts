@@ -81,6 +81,8 @@ export const catalog = {
 			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
 		oauthChanged:
 			"Die OAuth-Einstellungen des Servers haben sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
+		configNotReady: "Die Konfiguration des Servers ist noch nicht bereit. Versuche es gleich erneut.",
+		authHeaderSignIn: "Dieser Server meldet sich mit einem Authorization-Header aus mcp.json an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",
 		notConnected: "Der Server ist nicht verbunden.",
 		sourceFixed:

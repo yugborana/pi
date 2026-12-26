@@ -52,7 +52,12 @@ import { MCP_FILES_FLOW, MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
 import { hasAuthHeader, requiresLoopbackOAuth } from "./pi-file-config.ts";
 import { McpPiFileSettings } from "./pi-file-settings.ts";
 import { McpStore } from "./store.ts";
-import { type ResolvedMcpOAuthSettings, resolveOAuthSettings, valueProblemMessage } from "./value-resolution.ts";
+import {
+	RESOLVE_TIMEOUT_MS,
+	type ResolvedMcpOAuthSettings,
+	resolveOAuthSettings,
+	valueProblemMessage,
+} from "./value-resolution.ts";
 
 /** The ways both flows sign in: Pi's own return or a loopback one, the paste always beside it. */
 const METHODS = [
@@ -79,10 +84,10 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			const variables = await ctx.get(McpVariables, {});
 			const initialSettings = fileSettings.settings.value;
 			if (initialSettings.kind === "pending") {
-				throw new Refusal("The server's configuration isn't ready yet. Try again in a moment.");
+				throw new Refusal(messages.in(undefined).render(messages.message("configNotReady")));
 			}
 			if (initialSettings.kind === "ready" && hasAuthHeader(initialSettings.settings.headers)) {
-				throw new Refusal("This server signs in with an Authorization header from mcp.json.");
+				throw new Refusal(messages.in(undefined).render(messages.message("authHeaderSignIn")));
 			}
 			const expectedOAuthDigest = initialSettings.kind === "ready" ? initialSettings.oauthDigest : undefined;
 			const refusal = () => runBlock(blocks.judged.value, { kind: "url", url });
@@ -115,7 +120,11 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			try {
 				refuse();
 				const fileOAuth = initialSettings.kind === "ready" ? initialSettings.settings.oauth : undefined;
-				const resolveSignal = AbortSignal.any([interaction.signal, gate.signal, AbortSignal.timeout(15_000)]);
+				const resolveSignal = AbortSignal.any([
+					interaction.signal,
+					gate.signal,
+					AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+				]);
 				const resolvedOAuth = await resolveOAuthSettings(fileOAuth, variables, resolveSignal, ctx);
 				if (resolvedOAuth.kind === "problem") {
 					throw new Refusal(messages.in(undefined).render(valueProblemMessage(resolvedOAuth.problem)));

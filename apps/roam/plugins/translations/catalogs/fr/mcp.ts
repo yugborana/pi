@@ -79,6 +79,8 @@ export const catalog = {
 		signInRequestFailed: "Votre réponse n’a pas abouti. Réessayez.",
 		addressChanged: "L’adresse du serveur a changé pendant votre connexion. Reconnectez-vous.",
 		oauthChanged: "Les paramètres OAuth du serveur ont changé pendant votre connexion. Reconnectez-vous.",
+		configNotReady: "La configuration du serveur n'est pas encore prête. Réessayez dans un instant.",
+		authHeaderSignIn: "Ce serveur s'authentifie avec un en-tête Authorization défini dans mcp.json.",
 		stdioNeedsDevice: "Seules les personnes autorisées à utiliser « Cet appareil » peuvent y exécuter un programme.",
 		notConnected: "Le serveur n’est pas connecté.",
 		movingToSource: "Passage à l’adresse vers laquelle sa connexion a été déplacée.",

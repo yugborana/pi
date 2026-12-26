@@ -6,7 +6,6 @@ import {
 	arr,
 	contribute,
 	type FacetHost,
-	type JsonValue,
 	map,
 	method,
 	obj,
@@ -16,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ConfigState, configFile, type KeptDeclaration } from "@earendil-works/pi-roam/v1/server";
 import { ShellVariableFollowers } from "@earendil-works/pi-roam/v1/server/shell-env";
-import { parseConfigValue, variablesOf } from "./config-value.ts";
+import { parseConfigValue, variablesOf } from "@earendil-works/pi-roam/v1/shell-env";
 import { McpFile, type McpFileSchema } from "./own.server.ts";
 import { McpPiFileKeeper } from "./pi-file.ts";
 import { piFileEntryOf } from "./pi-file-config.ts";
@@ -62,7 +61,7 @@ export function serveMcpVariables(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			const names = self.derive([keeper.declarations, file], ([declarations, state]) => {
 				const all = new Set<string>();
-				for (const text of fileValues(declarations as readonly KeptDeclaration[], state)) {
+				for (const text of fileValues(declarations, state)) {
 					for (const name of variablesOf(parseConfigValue(text))) all.add(name);
 				}
 				return [...all].sort();
@@ -152,8 +151,7 @@ function* fileValues(
 	for (const { layer, key } of declarations) {
 		if (layer !== "admin" && layer !== "pi") continue;
 		const read = state.layers[layer];
-		const rawServers =
-			read.kind === "read" ? ((read.value.mcpServers ?? {}) as Readonly<Record<string, JsonValue>>) : undefined;
+		const rawServers = read.kind === "read" ? (read.value.mcpServers ?? {}) : undefined;
 		if (rawServers === undefined || !Object.hasOwn(rawServers, key)) continue;
 		const entry = piFileEntryOf(key, rawServers[key]!, layer);
 		if (entry.kind !== "server" || entry.httpSettings === undefined) continue;

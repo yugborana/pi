@@ -75,6 +75,8 @@ export const catalog = {
 		signInRequestFailed: "응답을 전달하지 못했습니다. 다시 시도하세요.",
 		addressChanged: "로그인하는 동안 서버 주소가 바뀌었습니다. 다시 로그인하세요.",
 		oauthChanged: "로그인하는 동안 서버의 OAuth 설정이 바뀌었습니다. 다시 로그인하세요.",
+		configNotReady: "서버 설정이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
+		authHeaderSignIn: "이 서버는 mcp.json의 Authorization 헤더로 인증합니다.",
 		stdioNeedsDevice: "이 기기를 사용할 수 있는 사용자만 이 기기에서 프로그램을 실행할 수 있습니다.",
 		notConnected: "서버가 연결되어 있지 않습니다.",
 		movingToSource: "로그인이 옮겨 간 주소로 서버 주소를 바꾸는 중입니다.",

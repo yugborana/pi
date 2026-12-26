@@ -7,6 +7,7 @@
 import type { Ctx, NativeWatchable, PiRoamPrincipal, TableItem } from "@earendil-works/pi-roam/v1";
 import { shellEnvPlugin } from "./plugin.ts";
 
+export { type CommandFailure, type CommandResult, runConfigCommand } from "./config-command.ts";
 export {
 	ProgramFailed,
 	type ProgramFailure,

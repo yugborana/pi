@@ -70,7 +70,7 @@ import {
 	type ThingRuns,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { isReference } from "./config-value.ts";
+import { isReference } from "@earendil-works/pi-roam/v1/shell-env";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpServerKind, McpStatus, McpTool, McpToolCall } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
@@ -88,6 +88,7 @@ import {
 	HeaderResolutionError,
 	OAuthSettingsError,
 	plainOAuthSettings,
+	RESOLVE_TIMEOUT_MS,
 	resolveOAuthSettings,
 	splitHeaders,
 	valueFetch,
@@ -611,9 +612,6 @@ class Attempts {
 	}
 }
 
-/** How long a proactive or 401 OAuth clientSecret resolution may wait. */
-const OAUTH_RESOLVE_TIMEOUT_MS = 15_000;
-
 /** Mirrors pi-mcp's proactive refresh skew so a dynamic `clientSecret` resolves only when a refresh will run. */
 const REFRESH_SKEW_MS = 30_000;
 
@@ -640,7 +638,7 @@ function oauthAuthProvider(
 	const dynamicSecret = oauth?.clientSecret !== undefined && isReference(oauth.clientSecret);
 	if (!dynamicSecret) return provider;
 	const resolve = async () => {
-		const timeout = AbortSignal.timeout(OAUTH_RESOLVE_TIMEOUT_MS);
+		const timeout = AbortSignal.timeout(RESOLVE_TIMEOUT_MS);
 		const signal = context.abortSignal === undefined ? timeout : AbortSignal.any([context.abortSignal, timeout]);
 		const outcome = await resolveOAuthSettings(oauth, variables, signal, context);
 		if (outcome.kind === "problem") throw new OAuthSettingsError(outcome.problem);

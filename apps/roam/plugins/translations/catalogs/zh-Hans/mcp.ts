@@ -74,6 +74,8 @@ export const catalog = {
 		signInRequestFailed: "你的回复未能送达。请重试。",
 		addressChanged: "你登录期间服务器的网址已更改。请重新登录。",
 		oauthChanged: "你登录期间服务器的 OAuth 设置已更改。请重新登录。",
+		configNotReady: "服务器配置尚未就绪，请稍后再试。",
+		authHeaderSignIn: "此服务器使用 mcp.json 中的 Authorization 请求头进行认证。",
 		stdioNeedsDevice: "只有可以使用本设备的用户才能在其上运行程序。",
 		notConnected: "服务器未连接。",
 		movingToSource: "其登录已迁移到新网址，正在切换到该网址。",
